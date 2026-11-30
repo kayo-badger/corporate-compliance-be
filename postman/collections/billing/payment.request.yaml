@@ -1,0 +1,27 @@
+$kind: http-request
+name: Record partial payment
+order: 4000
+method: POST
+url: '{{baseUrl}}/company-bill-app/{{billId}}/payments'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |
+    {"requestKey":"{{$guid}}","amount":100,"paidOn":"{{paymentDate}}","method":"BANK_TRANSFER","reference":"EXAMPLE-001"}
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |
+      const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kathmandu', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+      pm.variables.set('paymentDate', ['year', 'month', 'day'].map(type => parts.find(part => part.type === type).value).join('-'));
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test('Records exactly one payment', () => {
+        pm.response.to.have.status(200);
+        const bill = pm.response.json().data;
+        pm.expect(bill.paidAmount).to.eql(100);
+        pm.expect(bill.payments).to.have.lengthOf(1);
+        pm.expect(bill.balance).to.be.closeTo(bill.amounts.total - 100, 0.001);
+      });

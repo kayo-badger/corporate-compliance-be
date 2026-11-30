@@ -1,0 +1,14 @@
+$kind: http-request
+name: Billing summary
+order: 5000
+method: GET
+url: '{{baseUrl}}/company-bill-app/summary'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test('Summary balances reconcile', () => {
+        pm.response.to.have.status(200);
+        const summary = pm.response.json().data;
+        pm.expect(summary.billed).to.be.closeTo(summary.collected + summary.outstanding, 0.001);
+      });

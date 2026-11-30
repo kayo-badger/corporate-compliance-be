@@ -1,0 +1,13 @@
+$kind: http-request
+name: List company discounts
+order: 6000
+method: GET
+url: '{{baseUrl}}/company-bill-app/discounts'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test('Lists standing discounts', () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.json().data.content).to.be.an('array');
+      });

@@ -1,0 +1,36 @@
+$kind: http-request
+name: Preview bill
+order: 1500
+method: POST
+url: '{{baseUrl}}/company-bill-app/preview'
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |
+    {
+      "requestKey": "{{$guid}}",
+      "companyId": {{companyId}},
+      "issueDate": "{{billDate}}",
+      "items": [{"description":"Compliance service","quantity":1,"firmFee":1000,"govtFee":200}],
+      "extraDiscountType": "PERCENTAGE",
+      "extraDiscountValue": 10,
+      "taxRate": 13,
+      "notes": "Billing API example"
+    }
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |
+      const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kathmandu', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+      pm.variables.set('billDate', ['year', 'month', 'day'].map(type => parts.find(part => part.type === type).value).join('-'));
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test('Calculates an authoritative preview without issuing a bill', () => {
+        pm.response.to.have.status(200);
+        const amounts = pm.response.json().data;
+        pm.expect(amounts.firmSubtotal).to.eql(1000);
+        pm.expect(amounts.govtSubtotal).to.eql(200);
+        pm.expect(amounts.total).to.be.closeTo(amounts.taxableAmount + amounts.taxAmount + amounts.govtSubtotal, 0.001);
+      });
