@@ -1,0 +1,103 @@
+server:
+  address: localhost
+  port: 8087
+
+app:
+  mail:
+    from: ${MAIL_FROM:bipeenzoc34@gmail.com}
+  jwt:
+    secret: ${JWT_SECRET:t3uNKE61UL6PRoShZ76QQU3c13NXK3Pan0dPv8SiyMxZS2KTVUqHjRzS+/Q1NTjf}
+    access-token-expiration: 5m
+    refresh-token-expiration: 1h
+
+login:
+  max-count: 5
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5433/postgres?currentSchema=db_finora
+    username: postgres
+    password: admin
+
+  web:
+    cors:
+      allowed-origins:
+        - "http://localhost:3000"
+        - "https://myapp.com"
+      # To allow all origins:
+      # allowed-origins: "*"
+      allowed-credentials: true
+      allowed-methods: "*"
+      allowed-headers: "*"
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:bipeenzoc34@gmail.com}
+    password: ${MAIL_PASSWORD:yadf kijl lkjl kjko}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+
+  flyway:
+    enabled: true
+    locations: classpath:migration
+    baseline-on-migrate: true
+    baseline-version: 0
+  servlet:
+    multipart:
+      file-size-threshold: 2B
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+    listener:
+      simple:
+        prefetch: 10
+        concurrency: 3
+        max-concurrency: 10
+        retry:
+          enabled: true
+          initial-interval: 2s
+          multiplier: 2
+          max-interval: 100s
+          max-retries: 3
+
+springdoc:
+  api-docs:
+    path: /docs/download
+  swagger-ui:
+    path: /api/docs
+    enabled: true
+    filter: true
+    doc-expansion: false
+
+logging:
+  file:
+    name: logs/application.log
+  logback:
+    rolling policy:
+      max-file-size: 50MB
+      max-history: 30
+
+rabbitmq:
+  exchange: app.exchange
+  dead-letter-exchange: app.exchange.dlx
+  queues:
+    mail: mail.queue
+
+media:
+  path: D:/bipeen/photos
+
+  file:
+    path: ./static/image/
+

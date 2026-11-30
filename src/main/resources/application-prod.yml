@@ -1,0 +1,108 @@
+#server:
+#  port: ${PORT:8087}
+#  address: localhost
+#
+#app:
+#  jwt:
+#    secret: ${JWT_SECRET:t3uNKE61UL6PRoShZ76QQU3c13NXK3Pan0dPv8SiyMxZS2KTVUqHjRzS+/Q1NTjf}
+#    access-token-expiration: 5m
+#    refresh-token-expiration: 1h
+#  cors:
+#    origin: ${APP_CORS_ORIGIN:http://localhost:3000}
+#
+#login:
+#  max-count: 5
+#
+#spring:
+#  datasource:
+#    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/db_finora}
+#    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+#    password: ${SPRING_DATASOURCE_PASSWORD:soori123}
+#    driver-class-name: org.postgresql.Driver
+#    hikari:
+#      maximum-pool-size: ${DB_POOL_SIZE:5}
+#      minimum-idle: 2
+#      connection-timeout: 30000
+#
+#  jpa:
+#    hibernate:
+#      ddl-auto: update        # correct with Flyway — do not change to 'update'
+#    open-in-view: false
+#    properties:
+#      hibernate:
+#        default_schema: ${DB_SCHEMA:db_finora}
+#        dialect: org.hibernate.dialect.PostgreSQLDialect
+#
+#  flyway:
+#    enabled: true
+#    locations: classpath:migration
+#    baseline-on-migrate: true
+#    baseline-version: 0
+#    schemas: ${DB_SCHEMA:db_finora}   # creates the schema if it doesn't exist
+#
+#  mail:
+#    host: ${MAIL_HOST:smtp.gmail.com}
+#    port: ${MAIL_PORT:587}
+#    username: ${MAIL_USERNAME:}
+#    password: ${MAIL_PASSWORD:}       # never commit a real app password
+#    properties:
+#      mail:
+#        smtp:
+#          auth: true
+#          starttls:
+#            enable: true
+#            required: true
+#
+#  servlet:
+#    multipart:
+#      file-size-threshold: 2B
+#
+#  rabbitmq:
+#    host: ${SPRING_RABBITMQ_HOST:localhost}
+#    port: ${SPRING_RABBITMQ_PORT:5672}
+#    username: ${SPRING_RABBITMQ_USERNAME:guest}
+#    password: ${SPRING_RABBITMQ_PASSWORD:guest}
+#    connection-timeout: 30000
+#    listener:
+#      simple:
+#        prefetch: ${MQ_PREFETCH:10}
+#        concurrency: ${MQ_CONCURRENCY:1}          # lowered for 0.5 GB — see notes
+#        max-concurrency: ${MQ_MAX_CONCURRENCY:3}
+#        retry:
+#          enabled: true
+#          initial-interval: 2s
+#          multiplier: 2
+#          max-interval: 100s
+#          max-retries: 3
+#
+#springdoc:
+#  api-docs:
+#    path: /docs/download
+#  swagger-ui:
+#    path: /api/docs
+#    enabled: ${SWAGGER_ENABLED:true}
+#    filter: true
+#    doc-expansion: false
+#
+#management:
+#  endpoints:
+#    web:
+#      exposure:
+#        include: health
+#  endpoint:
+#    health:
+#      show-details: never
+#
+#rabbitmq:
+#  exchange: app.exchange
+#  dead-letter-exchange: app.exchange.dlx
+#  queues:
+#    mail: mail.queue
+#
+#media:
+#  path: /static/image/
+#
+#  file:
+#    path: ./static/image/
+
+# ycep agpd osoc xeis   :
