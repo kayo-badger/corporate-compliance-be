@@ -154,7 +154,7 @@ preserves existing engagements and their ongoing status changes.
   email, phone and description.
 - `/communications/interactions`: required clientId, channel, subject; optional
   about, description (5,000 chars), followUpDate (AD). Channels: CALL, EMAIL,
-  VIBER, IN_PERSON, OFFICE_VISIT. Filters clientId, channel, followUpFrom,
+  `Whats App` (WhatsApp), VIBER, IN_PERSON, OFFICE_VISIT. Filters clientId, channel, followUpFrom,
   followUpTo; search subject/about/description/client. Past follow-up dates remain
   valid for recording overdue work.
 

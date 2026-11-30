@@ -8,7 +8,7 @@ headers:
   Content-Type: application/json
 body:
   type: json
-  content: "{\n  \"clientId\": \"{{clientId}}\",\n  \"channel\": \"CALL\",\n  \"subject\": \"QA Follow-up\
+  content: "{\n  \"clientId\": \"{{clientId}}\",\n  \"channel\": \"Whats App\",\n  \"subject\": \"QA Follow-up\
     \ {{runId}}\"\n}"
 scripts:
 - type: afterResponse

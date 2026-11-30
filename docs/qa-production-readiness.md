@@ -15,6 +15,8 @@ restricted navigation, organization setup and editing, and record writes from th
 React API layer. It also exercised company profile children, catalogue archival and
 restoration, pagination, engagements, enquiries and interactions against Django.
 
+The corporate Postman collection creates a WhatsApp interaction using the channel value `Whats App`.
+
 ## Checks completed
 
 Tenant API regression tests cover name casing on creation and rename, audit
