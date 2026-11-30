@@ -1,0 +1,17 @@
+$kind: http-request
+name: Complete engagement
+order: 25000
+method: PATCH
+url: '{{baseUrl}}/engagements/{{engagementId}}'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"status\": \"COMPLETED\"\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("Completion stamped", () => pm.expect(pm.response.json().completedAt).to.be.a("string"));'

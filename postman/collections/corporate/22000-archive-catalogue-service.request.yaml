@@ -1,0 +1,14 @@
+$kind: http-request
+name: Archive catalogue service
+order: 22000
+method: POST
+url: '{{baseUrl}}/catalog/services/{{serviceId}}/archive'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("Service archived", () => pm.expect(pm.response.json().status).to.equal("ARCHIVED"));'

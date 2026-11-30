@@ -1,0 +1,22 @@
+$kind: http-request
+name: Inactive role excluded from picker
+order: 16000
+method: GET
+url: '{{baseUrl}}/user-mod/roles?assignable=true&limit=0'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+queryParams:
+- key: assignable
+  value: 'true'
+- key: limit
+  value: '0'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("Inactive role excluded", () => pm.expect(pm.response.json().results.map(r => r.id)).not.to.include(Number(pm.collectionVariables.get("customRoleId"))));
+
+    const roles = pm.response.json().results; pm.test("Only assignable roles", () => pm.expect(roles.every(r
+    => r.isActive && !r.isSystemManaged)).to.equal(true));'

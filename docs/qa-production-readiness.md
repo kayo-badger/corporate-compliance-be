@@ -1,0 +1,87 @@
+# Corporate backend verification
+
+Verified on 2026-11-30 using Python 3.12, Django 5.2 and a disposable PostgreSQL 16
+database. The frontend integration was exercised against a local tenant.
+
+## Supported surface
+
+CRM (clients, companies, profile children, district lookup), catalogue, engagements,
+enquiries and interactions have native REST APIs. Tenant/account administration,
+editable organization settings, dynamic roles, the fixed permission catalogue
+and audit/history remain integrated. The frontend uses the corporate APIs and dashboard summary. Billing, payments and company discounts use the tenant billing API.
+
+The Chrome check exercised staff login and password setup, role creation/assignment,
+restricted navigation, organization setup and editing, and record writes from the
+React API layer. It also exercised company profile children, catalogue archival and
+restoration, pagination, engagements, enquiries and interactions against Django.
+
+## Checks completed
+
+- `manage.py check`: no issues.
+- `manage.py makemigrations --check --dry-run`: no changes detected.
+- `manage.py migrate --plan`: no pending operations in the migrated QA schemas.
+- Fresh shared and tenant provisioning succeeded, including district/capability seeding.
+- `manage.py spectacular --urlconf config.tenant_urls --validate --fail-on-warn`:
+  generated a valid OpenAPI contract without warnings.
+- `ruff check .` and `git diff --check`: passed.
+- `python -m pytest -q --maxfail=1`: **111 passed, 3 subtests passed**.
+- Chrome verified that creating the first user from the platform panel returns HTTP 201
+  and lists the account in the tenant directory. A simulated HTML error response
+  produced a short error message in the form.
+- Platform account tests cover the default Workspace Admin role, restricted-account opt-out,
+  revocation and restoration, dashboard access and catalogue updates. A tenant account
+  editor cannot modify a Workspace Admin account. Chrome verified that a newly
+  provisioned Workspace Admin with Django superuser disabled could sign in, view
+  the dashboard cards and open billing with the Create bill action available.
+- The authenticated API regression test covers account creation and editing, records
+  the platform administrator's ID in the tenant history, and verifies that the first
+  account owns all 44 default services.
+- Fresh `register_tenant` provisioning: 10 default categories and 44 services
+  loaded automatically; repeated `register_tenant` and `seed_catalog` created
+  zero duplicates and preserved the existing catalogue.
+- `postman collection lint postman/collections/corporate`: 46 requests, no issues.
+- Real local HTTP collection run: **46 requests, 65 assertions, zero failures**, exit 0.
+  Executed against the final Django server and a disposable administrative tenant;
+  collection results were kept local using `--no-report-events`.
+- Organization/role/dashboard collection lint: 23 requests, no errors or warnings.
+- Organization/role/dashboard real HTTP run: **23 requests, 35 assertions, zero failures**,
+  exit 0, against the disposable tenant with results kept local.
+
+Chrome exercised discount setup, bill preview and issue, the printable issuer, a partial
+payment and voiding an unpaid bill. Concurrent HTTP submissions confirmed that
+retries create one bill or payment and competing payments cannot overdraw a bill.
+Two-schema billing tests exercise tenant JWTs and foreign bill/payment IDs.
+
+Regression coverage includes live/archived relations, tenant JWT and guessed-ID
+isolation, positive/negative capabilities, first-login account restrictions,
+profile section permissions, field/effective-PATCH validation, fee snapshots,
+completion/reopening rules, follow-up and BS-date filters, unique/open-engagement
+database constraints, primary-location switching, soft archive guards and actors.
+Organization/role coverage additionally verifies singleton constraints, explicit
+initialization, partial edits, internal-role protection, fixed catalogue selection,
+permission replacement/clearing, deactivation effects on existing JWT sessions,
+assignment availability, delegated permission grants, tenant boundaries and M2M history.
+Default catalogue tests exercise the real schema/account signals, first-account
+rollback on seed failure, remapped fixture IDs, actor attribution, supplied fee
+mapping, renamed/edited/archived records, atomic rollback, explicit retries,
+renamed management commands and platform tenant/account provisioning.
+The HTTP workflow also verifies create/list/profile/archive behavior over actual
+camelCase JSON. It is reusable from the checked-in collection; see the API guide.
+
+## Deployment boundaries
+
+- The regenerated user migration baseline targets fresh BCMS schemas. Existing
+  SPAS/IMS databases require an explicit upgrade/import plan; read
+  [migrations.md](migrations.md). No production migrations or Java data import ran.
+- The production image includes the Gunicorn configuration and readiness probe.
+  The Compose bundle includes the reverse proxy configuration and PostgreSQL
+  initialization script. Database initialization runs on an empty volume.
+- Existing tenant isolation is retained. This port does not simplify the copied
+  platform to a single schema or change hosting.
+- API tests establish functional and authorization behavior. They are not a
+  production load test or a proof of every concurrent transaction interleaving.
+- New staff roles must explicitly receive corporate capabilities. Assignment
+  fields do not restrict record visibility within a tenant.
+
+Re-run checks against a disposable PostgreSQL database when changing supported
+behavior. Keep the API guide, OpenAPI output, collection and tests in agreement.

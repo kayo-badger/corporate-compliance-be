@@ -1,0 +1,18 @@
+$kind: http-request
+name: Create client
+order: 3000
+method: POST
+url: '{{baseUrl}}/crm/clients'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"fullName\": \"QA {{runId}}\",\n  \"phone\": \"9800000000\",\n  \"email\": \"qa@example.test\"\
+    \n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 201", () => pm.response.to.have.status(201));
+
+    if (pm.response.code === 201) pm.collectionVariables.set("clientId", pm.response.json().id);'

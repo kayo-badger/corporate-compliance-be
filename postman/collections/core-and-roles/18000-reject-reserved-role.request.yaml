@@ -1,0 +1,15 @@
+$kind: http-request
+name: Reject reserved role
+order: 18000
+method: POST
+url: '{{baseUrl}}/user-mod/roles'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"name\": \"Reserved {{runId}}\",\n  \"codename\": \"SYSTEM-USER\"\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: pm.test("HTTP 400", () => pm.response.to.have.status(400));

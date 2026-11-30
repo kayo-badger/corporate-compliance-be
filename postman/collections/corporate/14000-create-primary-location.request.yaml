@@ -1,0 +1,18 @@
+$kind: http-request
+name: Create primary location
+order: 14000
+method: POST
+url: '{{baseUrl}}/crm/company-locations'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"companyId\": \"{{companyId}}\",\n  \"province\": \"BAGMATI\",\n  \"municipalityWard\"\
+    : \"Kathmandu 1\",\n  \"isPrimary\": true\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 201", () => pm.response.to.have.status(201));
+
+    if (pm.response.code === 201) pm.collectionVariables.set("locationId", pm.response.json().id);'

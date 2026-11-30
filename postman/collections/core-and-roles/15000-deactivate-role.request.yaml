@@ -1,0 +1,15 @@
+$kind: http-request
+name: Deactivate role
+order: 15000
+method: PATCH
+url: '{{baseUrl}}/user-mod/roles/{{customRoleId}}'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"isActive\": false\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: pm.test("HTTP 200", () => pm.response.to.have.status(200));

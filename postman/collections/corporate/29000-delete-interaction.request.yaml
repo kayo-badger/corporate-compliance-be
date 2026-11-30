@@ -1,0 +1,12 @@
+$kind: http-request
+name: Delete interaction
+order: 29000
+method: DELETE
+url: '{{baseUrl}}/communications/interactions/{{interactionId}}'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: pm.test("HTTP 204", () => pm.response.to.have.status(204));

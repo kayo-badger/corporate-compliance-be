@@ -1,0 +1,15 @@
+$kind: http-request
+name: Duplicate organization blocked
+order: 6000
+method: POST
+url: '{{baseUrl}}/core/organization-details'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"name\": \"Another organization\"\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: pm.test("HTTP 409", () => pm.response.to.have.status(409));

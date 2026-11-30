@@ -1,0 +1,20 @@
+$kind: http-request
+name: Update organization
+order: 4000
+method: PATCH
+url: '{{baseUrl}}/core/organization-details'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"name\": \"QA Organization {{runId}}\",\n  \"tagline\": \"Editable settings\",\n  \"\
+    registrationNumber\": \"QA-{{runId}}\",\n  \"phone\": \"+977 9800000000\",\n  \"websiteUrl\": \"https://example.com\"\
+    \n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("Organization saved", () => pm.expect(pm.response.json().registrationNumber).to.equal("QA-"
+    + pm.collectionVariables.get("runId")));'

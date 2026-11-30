@@ -1,0 +1,15 @@
+$kind: http-request
+name: Reject negative fee
+order: 9000
+method: PATCH
+url: '{{baseUrl}}/catalog/services/{{serviceId}}'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"firmFee\": \"-1.00\"\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: pm.test("HTTP 400", () => pm.response.to.have.status(400));

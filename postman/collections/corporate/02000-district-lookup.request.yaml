@@ -1,0 +1,14 @@
+$kind: http-request
+name: District lookup
+order: 2000
+method: GET
+url: '{{baseUrl}}/crm/districts'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("77 districts", () => pm.expect(pm.response.json()).to.have.lengthOf(77));'

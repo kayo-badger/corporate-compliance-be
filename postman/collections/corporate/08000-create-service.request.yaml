@@ -1,0 +1,19 @@
+$kind: http-request
+name: Create service
+order: 8000
+method: POST
+url: '{{baseUrl}}/catalog/services'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"name\": \"QA Service {{runId}}\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"feeType\"\
+    : \"FIXED\",\n  \"firmFee\": \"1250.50\",\n  \"govtFeeType\": \"FIXED\",\n  \"govtFee\": \"250.00\"\
+    \n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 201", () => pm.response.to.have.status(201));
+
+    if (pm.response.code === 201) pm.collectionVariables.set("serviceId", pm.response.json().id);'

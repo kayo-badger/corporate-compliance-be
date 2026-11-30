@@ -1,0 +1,17 @@
+$kind: http-request
+name: Read workspace dashboard
+order: 5500
+method: GET
+url: '{{baseUrl}}/core/dashboard-summary'
+headers:
+  Host: '{{tenantHost}}'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |
+    pm.test("HTTP 200", () => pm.response.to.have.status(200));
+    const summary = pm.response.json();
+    pm.test("Engagement stages match the total", () => {
+      const count = Object.values(summary.totalEngagementsSection).reduce((sum, value) => sum + value, 0);
+      pm.expect(count).to.equal(summary.totalEngagements);
+    });

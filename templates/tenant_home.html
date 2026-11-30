@@ -1,0 +1,59 @@
+{% load static i18n %}
+<!doctype html>
+{% get_current_language as LANGUAGE_CODE %}
+<html lang="{{ LANGUAGE_CODE }}">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="x-ua-compatible" content="ie=edge" />
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <title>{% block title %}{{ request.tenant.name|default:"Workspace" }} · BCMS Backend{% endblock title %}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="BCMS corporate workspace administration and API tools." />
+    <meta name="author" content="Bibek Joshi" />
+    <link rel="icon" href="{% static 'images/favicons/favicon.ico' %}" />
+    <link href="{% static 'css/home.css' %}" rel="stylesheet" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,100..900;1,100..900&family=Roboto:ital,wght@0,100;0,300;0,400;0,500;0,700;0,900;1,100;1,300;1,400;1,500;1,700;1,900&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div class="container">
+      <div class="content">
+        <img
+          src="{% static 'images/logo.png' %}"
+          style="max-width: 300px"
+          alt="BCMS"
+        />
+        <header class="header">
+          <h1>BCMS Corporate Compliance</h1>
+          <p class="description">
+            Access administration and API tools for
+            {{ request.tenant.name|default:"your corporate workspace" }}.
+            Sign in to use restricted tools.
+          </p>
+        </header>
+        <main class="main-content">
+          <div class="buttons">
+            {% if show_tenant_docs %}
+            <a href="{% url 'swagger-ui' %}" class="button">
+              <span class="icon">🛠️</span> API Documentation
+            </a>
+            {% endif %}
+            <a href="{% url 'admin:index' %}" class="button">
+              <span class="icon">🔒</span> Administrator Panel
+            </a>
+          </div>
+        </main>
+        <footer class="footer">
+          <p>
+            BCMS · Business Compliance Management System.
+            Contact your platform administrator for support.
+          </p>
+        </footer>
+      </div>
+    </div>
+  </body>
+</html>

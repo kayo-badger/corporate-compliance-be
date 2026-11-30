@@ -1,0 +1,15 @@
+$kind: http-request
+name: Company profile
+order: 18000
+method: GET
+url: '{{baseUrl}}/crm/companies/{{companyId}}/profile'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    for (const field of ["locations","licences","stakeholders","notes"]) pm.test("Profile includes " +
+    field, () => pm.expect(pm.response.json()[field]).to.have.lengthOf(1));'

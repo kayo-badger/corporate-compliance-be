@@ -1,0 +1,17 @@
+$kind: http-request
+name: Reject audit spoof
+order: 4000
+method: POST
+url: '{{baseUrl}}/crm/clients'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"fullName\": \"Spoof\",\n  \"phone\": \"9800000000\",\n  \"createdBy\": 1\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 400", () => pm.response.to.have.status(400));
+
+    pm.test("Actor field rejected", () => pm.expect(pm.response.json()).to.have.property("createdBy"));'

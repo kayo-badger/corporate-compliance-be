@@ -1,0 +1,17 @@
+$kind: http-request
+name: Create category
+order: 7000
+method: POST
+url: '{{baseUrl}}/catalog/categories'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"name\": \"QA Category {{runId}}\"\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 201", () => pm.response.to.have.status(201));
+
+    if (pm.response.code === 201) pm.collectionVariables.set("categoryId", pm.response.json().id);'

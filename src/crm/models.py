@@ -1,0 +1,202 @@
+from django.conf import settings
+from django.core.validators import MinValueValidator
+from django.db import models
+from django.db.models.functions import Lower
+
+from src.base.corporate import CorporateRecord, choices, nonnegative
+
+from .validators import validate_brand_colors, validate_bs_date, validate_past_date
+
+
+class District(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+
+    class Meta:
+        ordering = ("name",)
+
+    def __str__(self):
+        return self.name
+
+
+class Client(CorporateRecord):
+    full_name = models.CharField(max_length=200)
+    citizenship_no = models.CharField(max_length=100, blank=True)
+    phone = models.CharField(max_length=30)
+    email = models.EmailField(blank=True)
+    district = models.ForeignKey(District, on_delete=models.PROTECT, null=True, blank=True)
+    address = models.CharField(max_length=500, blank=True)
+    status = models.CharField(
+        max_length=20, choices=choices("ACTIVE", "PROSPECT", "DORMANT"), default="ACTIVE"
+    )
+    relationship_owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="managed_clients",
+    )
+
+    class Meta(CorporateRecord.Meta):
+        indexes = (
+            models.Index(fields=["status", "is_archived"]),
+            models.Index(fields=["full_name"]),
+        )
+
+    def __str__(self):
+        return self.full_name
+
+
+class Company(CorporateRecord):
+    owner = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="companies")
+    registered_name = models.CharField(max_length=255)
+    company_type = models.CharField(
+        max_length=30,
+        choices=choices(
+            "PRIVATE_LIMITED", "SOLE_PROPRIETORSHIP", "PARTNERSHIP", "COOPERATIVE", "NGO"
+        ),
+    )
+    registration_no = models.CharField(max_length=100, blank=True)
+    pan = models.CharField(max_length=30, blank=True)
+    vat = models.CharField(max_length=30, blank=True)
+    fiscal_year_end = models.CharField(
+        max_length=20,
+        choices=[("Ashadha 31", "Ashadha 31"), ("Paush 30", "Paush 30")],
+        default="Ashadha 31",
+    )
+    incorporation_date = models.DateField(null=True, blank=True, validators=[validate_past_date])
+    website_url = models.URLField(max_length=500, blank=True)
+    office_phone = models.CharField(max_length=30, blank=True)
+    whatsapp = models.CharField(max_length=30, blank=True)
+    email = models.EmailField(blank=True)
+    contact_person = models.CharField(max_length=200, blank=True)
+    registering_authority = models.CharField(max_length=255, blank=True)
+    registering_office = models.CharField(max_length=255, blank=True)
+    registration_date_bs = models.CharField(
+        max_length=10, blank=True, validators=[validate_bs_date]
+    )
+    company_status = models.CharField(
+        max_length=20, choices=choices("ACTIVE", "INACTIVE"), default="ACTIVE"
+    )
+    last_fy_audited = models.CharField(max_length=20, blank=True)
+    last_annual_return_filed = models.CharField(max_length=20, blank=True)
+    paid_up_capital = models.DecimalField(
+        max_digits=18, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)]
+    )
+    currency = models.CharField(max_length=3, default="NPR")
+    turnover_band = models.CharField(
+        max_length=40,
+        blank=True,
+        choices=choices(
+            "UNDER_TWENTY_LAKH",
+            "TWENTY_LAKH_TO_ONE_CRORE",
+            "ONE_CRORE_TO_FIVE_CRORE",
+            "ABOVE_FIVE_CRORE",
+        ),
+    )
+    employee_band = models.CharField(
+        max_length=40,
+        blank=True,
+        choices=choices(
+            "ONE_TO_FIVE",
+            "SIX_TO_TWENTY",
+            "TWENTY_ONE_TO_FIFTY",
+            "FIFTY_ONE_TO_ONE_HUNDRED",
+            "ABOVE_ONE_HUNDRED",
+        ),
+    )
+    social_security_registered = models.BooleanField(null=True, blank=True)
+    facebook_page_url = models.URLField(max_length=500, blank=True)
+    logo_url = models.URLField(max_length=500, blank=True)
+    brand_colors = models.JSONField(default=list, blank=True, validators=[validate_brand_colors])
+
+    class Meta(CorporateRecord.Meta):
+        constraints = (
+            models.UniqueConstraint(
+                Lower("registration_no"),
+                condition=models.Q(is_archived=False) & ~models.Q(registration_no=""),
+                name="crm_company_live_registration",
+            ),
+            models.CheckConstraint(
+                condition=nonnegative("paid_up_capital"), name="crm_company_capital_nonnegative"
+            ),
+        )
+        indexes = (models.Index(fields=["registered_name"]),)
+
+    def __str__(self):
+        return self.registered_name
+
+
+class CompanyLocation(CorporateRecord):
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="locations")
+    province = models.CharField(
+        max_length=30,
+        blank=True,
+        choices=choices(
+            "KOSHI", "MADHESH", "BAGMATI", "GANDAKI", "LUMBINI", "KARNALI", "SUDURPASHCHIM"
+        ),
+    )
+    district = models.ForeignKey(District, on_delete=models.PROTECT, null=True, blank=True)
+    municipality_ward = models.CharField(max_length=500, blank=True)
+    sector = models.CharField(max_length=255, blank=True)
+    is_primary = models.BooleanField(default=False)
+
+    class Meta(CorporateRecord.Meta):
+        constraints = (
+            models.UniqueConstraint(
+                fields=["company"],
+                condition=models.Q(is_primary=True, is_archived=False),
+                name="crm_one_primary_location",
+            ),
+        )
+
+    def __str__(self):
+        return f"{self.company_id}: {self.municipality_ward}"
+
+
+class CompanyLicence(CorporateRecord):
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="licences")
+    name = models.CharField(max_length=200)
+    number = models.CharField(max_length=100)
+    expiry_date_bs = models.CharField(max_length=10, blank=True, validators=[validate_bs_date])
+
+    class Meta(CorporateRecord.Meta):
+        constraints = (
+            models.UniqueConstraint(
+                "company",
+                Lower("number"),
+                condition=models.Q(is_archived=False),
+                name="crm_live_licence_number",
+            ),
+        )
+
+    def __str__(self):
+        return f"{self.name}: {self.number}"
+
+
+class CompanyStakeholder(CorporateRecord):
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="stakeholders")
+    client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="stakeholdings")
+    role = models.CharField(
+        max_length=30,
+        choices=choices("SHAREHOLDER", "DIRECTOR", "MANAGING_DIRECTOR", "CHAIRPERSON", "PARTNER"),
+    )
+
+    class Meta(CorporateRecord.Meta):
+        constraints = (
+            models.UniqueConstraint(
+                fields=["company", "client", "role"],
+                condition=models.Q(is_archived=False),
+                name="crm_live_stakeholder_role",
+            ),
+        )
+
+    def __str__(self):
+        return f"{self.company_id}: {self.client_id} ({self.role})"
+
+
+class CompanyNote(CorporateRecord):
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="notes")
+    content = models.TextField(max_length=2000)
+
+    def __str__(self):
+        return self.content[:80]

@@ -1,0 +1,17 @@
+$kind: http-request
+name: Create company note
+order: 17000
+method: POST
+url: '{{baseUrl}}/crm/company-notes'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"companyId\": \"{{companyId}}\",\n  \"content\": \"QA profile note\"\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 201", () => pm.response.to.have.status(201));
+
+    if (pm.response.code === 201) pm.collectionVariables.set("noteId", pm.response.json().id);'

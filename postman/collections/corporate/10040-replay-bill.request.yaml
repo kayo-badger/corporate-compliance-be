@@ -1,0 +1,22 @@
+$kind: http-request
+name: Replay bill
+order: 10040
+method: POST
+url: '{{baseUrl}}/billing/bills'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"requestKey\": \"{{billKey}}\",\n  \"companyId\": \"{{companyId}}\"\
+    ,\n  \"issueDate\": \"{{billDate}}\",\n  \"items\": [\n    {\n      \"serviceId\"\
+    : \"{{serviceId}}\",\n      \"description\": \"Filing\",\n      \"quantity\":\
+    \ 2,\n      \"firmFee\": \"100.25\",\n      \"govtFee\": \"10.00\"\n    }\n  ],\n\
+    \  \"extraDiscountType\": \"FIXED\",\n  \"extraDiscountValue\": \"0.45\",\n  \"\
+    taxRate\": 13\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("Same bill", () => pm.expect(pm.response.json().id).to.equal(Number(pm.collectionVariables.get("billId"))));'

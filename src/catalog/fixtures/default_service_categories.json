@@ -1,0 +1,92 @@
+[
+  {
+    "model": "catalog.servicecategory",
+    "pk": 1,
+    "fields": {
+      "seed_key": "incorporation-registration",
+      "name": "Incorporation & Registration (कम्पनी स्थापना तथा दर्ता)",
+      "description": ""
+    }
+  },
+  {
+    "model": "catalog.servicecategory",
+    "pk": 2,
+    "fields": {
+      "seed_key": "tax-registration",
+      "name": "Tax Registration (कर दर्ता)",
+      "description": ""
+    }
+  },
+  {
+    "model": "catalog.servicecategory",
+    "pk": 3,
+    "fields": {
+      "seed_key": "recurring-tax-filing",
+      "name": "Recurring Tax Filing (नियमित कर विवरण दाखिला)",
+      "description": ""
+    }
+  },
+  {
+    "model": "catalog.servicecategory",
+    "pk": 4,
+    "fields": {
+      "seed_key": "audit-assurance",
+      "name": "Audit & Assurance (लेखापरीक्षण तथा आश्वासन)",
+      "description": ""
+    }
+  },
+  {
+    "model": "catalog.servicecategory",
+    "pk": 5,
+    "fields": {
+      "seed_key": "annual-compliance",
+      "name": "Annual Compliance (वार्षिक अनुपालन)",
+      "description": ""
+    }
+  },
+  {
+    "model": "catalog.servicecategory",
+    "pk": 6,
+    "fields": {
+      "seed_key": "bookkeeping-payroll",
+      "name": "Bookkeeping & Payroll (हिसाब किताब तथा तलब व्यवस्थापन)",
+      "description": ""
+    }
+  },
+  {
+    "model": "catalog.servicecategory",
+    "pk": 7,
+    "fields": {
+      "seed_key": "intellectual-property",
+      "name": "Intellectual Property (बौद्धिक सम्पत्ति)",
+      "description": ""
+    }
+  },
+  {
+    "model": "catalog.servicecategory",
+    "pk": 8,
+    "fields": {
+      "seed_key": "advisory-other",
+      "name": "Advisory & Other (परामर्श तथा अन्य)",
+      "description": ""
+    }
+  },
+  {
+    "model": "catalog.servicecategory",
+    "pk": 9,
+    "fields": {
+      "seed_key": "registration",
+      "name": "Registration (दर्ता)",
+      "description": ""
+    }
+  },
+  {
+    "model": "catalog.servicecategory",
+    "pk": 10,
+    "fields": {
+      "seed_key": "darta-khareji",
+      "name": "Darta Khareji (दर्ता खारेजी)",
+      "description": ""
+    }
+  }
+]

@@ -1,0 +1,16 @@
+$kind: http-request
+name: Reject archived assignment
+order: 23000
+method: POST
+url: '{{baseUrl}}/communications/enquiries'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"contactName\": \"QA\",\n  \"contactEmail\": \"qa@example.test\",\n  \"contactPhone\"\
+    : \"9800000000\",\n  \"serviceId\": \"{{serviceId}}\"\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: pm.test("HTTP 400", () => pm.response.to.have.status(400));

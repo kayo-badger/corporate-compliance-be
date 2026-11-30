@@ -1,0 +1,12 @@
+$kind: http-request
+name: Delete service
+order: 36000
+method: DELETE
+url: '{{baseUrl}}/catalog/services/{{serviceId}}'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: pm.test("HTTP 204", () => pm.response.to.have.status(204));

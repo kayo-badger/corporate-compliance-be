@@ -1,0 +1,20 @@
+$kind: http-request
+name: Create custom role
+order: 11000
+method: POST
+url: '{{baseUrl}}/user-mod/roles'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"name\": \"QA Role {{runId}}\",\n  \"permissionIds\": [\n    \"{{viewClientId}}\"\n\
+    \  ]\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 201", () => pm.response.to.have.status(201));
+
+    if (pm.response.code === 201) pm.collectionVariables.set("customRoleId", pm.response.json().id);
+
+    pm.test("Selected permission returned", () => pm.expect(pm.response.json().permissions.map(p => p.codename)).to.deep.equal(["view_client"]));'

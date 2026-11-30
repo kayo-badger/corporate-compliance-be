@@ -1,0 +1,15 @@
+$kind: http-request
+name: Reject custom Workspace Admin code
+order: 18500
+method: POST
+url: '{{baseUrl}}/user-mod/roles'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"name\": \"Reserved {{runId}}\",\n  \"codename\": \"WORKSPACE-ADMIN\"\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: pm.test("HTTP 400", () => pm.response.to.have.status(400));

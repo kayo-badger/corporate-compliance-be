@@ -1,0 +1,60 @@
+# Corporate migration baseline
+
+This port adds CRM, catalogue, engagements and communications as tenant apps.
+Each has an initial model/relationship migration pair. CRM additionally seeds
+77 Nepal districts with the IDs used in the Java seed. User migration 0002
+adds corporate permission categories and capabilities by stable codename.
+Existing roles receive no corporate privileges automatically.
+
+Core migration `0001_initial` adds a singleton organization profile and its
+history; `0002_organization_permissions` seeds view/add/update organization
+capabilities under Core Setup. User migration `0003` adds case-insensitive role
+uniqueness and permission-membership history. The permission catalogue remains
+fixed; custom roles and their selected permission memberships are managed by APIs.
+No organization-specific contact data is seeded into tenants.
+
+Billing migration `0001_initial` creates tenant-local bills, line items, payments,
+company discounts and their history. Migration `0002_billing_permissions` adds
+four assignable capabilities by codename. Apply
+`python manage.py migrate_schemas --tenant` to existing BCMS tenant schemas as part of rollout. Each tenant starts
+with an empty billing ledger. Importing historical Java invoices is a separate operation.
+
+Catalogue migration `0003` adds nullable unique `seed_key` identifiers to services,
+categories and their historical counterparts. Existing records and prices are
+unchanged. These keys let fixture reloads recognize records after a tenant renames
+or archives them. Default catalogue data is loaded during provisioning, rather
+than as a migration that changes every existing tenant.
+
+The old user migration files were removed from this copied repository before
+implementation. A new `user/0001_initial.py` was generated because all audited
+corporate models depend on that app. This is a fresh-schema BCMS baseline;
+no previously released migration was edited. The unreleased generated migrations
+were formatted and their graph checked together before handoff.
+
+## Fresh database
+
+Review `python manage.py migrate --plan`, apply shared migrations using
+`python manage.py migrate_schemas --shared`, then provision a workspace with
+`register_tenant`. The command migrates its schema and seeds the initial
+superuser, account fixtures and system role. Corporate capabilities are seeded
+by migrations. Create/grant staff roles using the account administration APIs.
+The first account triggers the default service fixtures; `register_tenant` also
+retries missing defaults explicitly. See [catalogue-provisioning.md](catalogue-provisioning.md).
+
+## Existing databases and Java data
+
+Do not run this new baseline blindly on an existing SPAS/IMS schema or fake its
+migrations. Its migration history and old tables may differ. An upgrade requires
+an inventory of applied migrations, a restorable backup, an explicit migration
+bridge or an export/import into a fresh BCMS schema, and rehearsal on a copy.
+No existing-database upgrade or Java data import is supplied by this implementation.
+Java and Python use separate databases and different endpoint contracts.
+
+For a BCMS database already initialized with this port, review the new migration
+plan and check role names/codes for case-insensitive duplicates before adding the
+role constraints. Role codes remain stable after creation. Membership history
+starts recording new changes; it does not reconstruct older permission edits.
+
+No production migrations were applied. QA used a disposable PostgreSQL 16
+database with fresh shared and tenant schemas. District and permission data
+migrations deliberately have no destructive reverse operation.

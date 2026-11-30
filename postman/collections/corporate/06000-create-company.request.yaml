@@ -1,0 +1,18 @@
+$kind: http-request
+name: Create company
+order: 6000
+method: POST
+url: '{{baseUrl}}/crm/companies'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"ownerId\": \"{{clientId}}\",\n  \"registeredName\": \"QA Company {{runId}}\",\n  \"\
+    registrationNo\": \"QA-{{runId}}\",\n  \"companyType\": \"PRIVATE_LIMITED\"\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 201", () => pm.response.to.have.status(201));
+
+    if (pm.response.code === 201) pm.collectionVariables.set("companyId", pm.response.json().id);'

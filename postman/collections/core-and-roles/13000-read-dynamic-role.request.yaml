@@ -1,0 +1,14 @@
+$kind: http-request
+name: Read dynamic role
+order: 13000
+method: GET
+url: '{{baseUrl}}/user-mod/roles/{{customRoleId}}'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("Custom role is assignable", () => pm.expect(pm.response.json().isSystemManaged).to.equal(false));'

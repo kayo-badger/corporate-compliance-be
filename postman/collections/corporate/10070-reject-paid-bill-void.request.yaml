@@ -1,0 +1,17 @@
+$kind: http-request
+name: Reject paid bill void
+order: 10070
+method: POST
+url: '{{baseUrl}}/billing/bills/{{billId}}/void'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"reason\": \"Duplicate\"\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 409", () => pm.response.to.have.status(409));
+
+    '

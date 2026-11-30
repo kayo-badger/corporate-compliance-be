@@ -1,0 +1,18 @@
+$kind: http-request
+name: Fixed permission catalogue
+order: 2000
+method: GET
+url: '{{baseUrl}}/user-mod/permissions'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    const all = pm.response.json().flatMap(group => group.permissions);
+
+    for (const [code, key] of [["view_client","viewClientId"],["add_client","addClientId"]]) { const item
+    = all.find(p => p.codename === code); pm.test("Catalogue includes " + code, () => pm.expect(item).to.be.an("object"));
+    if (item) pm.collectionVariables.set(key, item.id); }'

@@ -1,0 +1,13 @@
+$kind: http-request
+name: Read bill
+order: 10060
+method: GET
+url: '{{baseUrl}}/billing/bills/{{billId}}'
+headers:
+  Host: '{{tenantHost}}'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("Remaining balance", () => pm.expect(pm.response.json().balance).to.equal(203.40));'

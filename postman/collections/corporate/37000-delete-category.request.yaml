@@ -1,0 +1,12 @@
+$kind: http-request
+name: Delete category
+order: 37000
+method: DELETE
+url: '{{baseUrl}}/catalog/categories/{{categoryId}}'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: pm.test("HTTP 204", () => pm.response.to.have.status(204));

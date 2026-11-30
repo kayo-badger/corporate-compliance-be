@@ -1,0 +1,15 @@
+$kind: collection
+name: BCMS Corporate APIs
+description: Native Django API workflow. Writes and soft archives its own records; use a disposable tenant.
+  Supply credentials at runtime.
+variables:
+  baseUrl: http://demo.localhost:8000/api/v1/internal
+  tenantHost: demo.localhost
+  username: ''
+  password: ''
+  accessToken: ''
+auth:
+  type: bearer
+  credentials:
+  - key: token
+    value: '{{accessToken}}'

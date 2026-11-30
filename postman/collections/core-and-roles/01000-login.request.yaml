@@ -1,0 +1,24 @@
+$kind: http-request
+name: Login
+order: 1000
+method: POST
+url: '{{baseUrl}}/user-mod/account/login'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"persona\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}"
+auth:
+  type: noauth
+scripts:
+- type: beforeRequest
+  language: text/javascript
+  code: pm.collectionVariables.set("runId", String(Date.now()));
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("Tenant token", () => pm.expect(pm.response.json().tokens.access).to.be.a("string"));
+
+    if (pm.response.code === 200) { pm.collectionVariables.set("accessToken", pm.response.json().tokens.access); pm.collectionVariables.set("organizationDeleteStatus", pm.response.json().isSuperuser ? 405 : 403); }'

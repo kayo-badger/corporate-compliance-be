@@ -1,0 +1,18 @@
+$kind: http-request
+name: Create interaction
+order: 13000
+method: POST
+url: '{{baseUrl}}/communications/interactions'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"clientId\": \"{{clientId}}\",\n  \"channel\": \"CALL\",\n  \"subject\": \"QA Follow-up\
+    \ {{runId}}\"\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 201", () => pm.response.to.have.status(201));
+
+    if (pm.response.code === 201) pm.collectionVariables.set("interactionId", pm.response.json().id);'

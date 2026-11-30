@@ -1,0 +1,15 @@
+$kind: collection
+name: BCMS Organization and Roles
+description: Writes organization settings and creates/archives custom roles. Use a disposable tenant;
+  credentials supplied at runtime. Permission definitions remain fixed.
+variables:
+  baseUrl: http://demo.localhost:8000/api/v1/internal
+  tenantHost: demo.localhost
+  username: ''
+  password: ''
+  accessToken: ''
+auth:
+  type: bearer
+  credentials:
+  - key: token
+    value: '{{accessToken}}'

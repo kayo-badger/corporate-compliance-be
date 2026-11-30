@@ -1,0 +1,14 @@
+$kind: http-request
+name: Read organization
+order: 5000
+method: GET
+url: '{{baseUrl}}/core/organization-details'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("Read persisted details", () => pm.expect(pm.response.json().tagline).to.equal("Editable settings"));'

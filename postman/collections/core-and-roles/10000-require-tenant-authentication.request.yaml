@@ -1,0 +1,14 @@
+$kind: http-request
+name: Require tenant authentication
+order: 10000
+method: GET
+url: '{{baseUrl}}/core/organization-details'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+auth:
+  type: noauth
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: pm.test("HTTP 401", () => pm.response.to.have.status(401));

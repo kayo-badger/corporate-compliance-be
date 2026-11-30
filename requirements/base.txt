@@ -1,0 +1,39 @@
+# Base packages
+psycopg2-binary==2.9.12
+Pillow==12.2.0
+openpyxl==3.1.5
+reportlab==4.4.10
+uharfbuzz==0.56.2
+argon2-cffi==25.1.0
+python-dotenv==1.2.2
+python-json-logger==4.1.0
+sentry-sdk
+
+# Django
+Django==5.2
+django-tenants==3.10.1
+django-cors-headers==4.9.0
+django-jazzmin==3.0.1
+django-ckeditor-5==0.2.20
+django-simple-history==3.11.0
+
+# Django REST Framework
+drf-spectacular==0.29.0
+django-filter==25.2
+djangorestframework==3.17.1
+djangorestframework-simplejwt>=5.3,<6.0
+drf-nested-forms>=1.1,<2.0
+djangorestframework-camel-case>=1.4,<2.0
+
+# Nepali calendar
+# The Bikram Sambat calendar is a published table, not a formula; this ships one
+# and is the single authority for BS<->AD in this system.
+nepali-datetime==1.0.8.5
+
+# Background Jobs and Caching
+redis==8.0.0
+django-redis>=5.4,<6.0
+celery==5.6.3
+django-celery-beat==2.9.0
+flower==2.0.1
+django-celery-results==2.6.0

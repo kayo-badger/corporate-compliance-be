@@ -1,0 +1,18 @@
+$kind: http-request
+name: Record bill payment
+order: 10050
+method: POST
+url: '{{baseUrl}}/billing/bills/{{billId}}/payments'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"requestKey\": \"{{paymentKey}}\",\n  \"amount\": 20,\n  \"paidOn\"\
+    : \"{{billDate}}\",\n  \"method\": \"CASH\"\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("Partial payment", () => pm.expect(pm.response.json().status).to.equal("PARTIALLY_PAID"));'

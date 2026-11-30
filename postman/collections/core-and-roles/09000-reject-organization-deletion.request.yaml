@@ -1,0 +1,12 @@
+$kind: http-request
+name: Reject organization deletion
+order: 9000
+method: DELETE
+url: '{{baseUrl}}/core/organization-details'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: pm.test("Organization deletion blocked", () => pm.response.to.have.status(Number(pm.collectionVariables.get("organizationDeleteStatus"))));

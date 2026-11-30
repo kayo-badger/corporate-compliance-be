@@ -1,0 +1,18 @@
+$kind: http-request
+name: Create stakeholder
+order: 16000
+method: POST
+url: '{{baseUrl}}/crm/company-stakeholders'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"companyId\": \"{{companyId}}\",\n  \"clientId\": \"{{clientId}}\",\n  \"role\": \"\
+    DIRECTOR\"\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 201", () => pm.response.to.have.status(201));
+
+    if (pm.response.code === 201) pm.collectionVariables.set("stakeholderId", pm.response.json().id);'

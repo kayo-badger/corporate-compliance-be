@@ -1,0 +1,18 @@
+$kind: http-request
+name: Create enquiry
+order: 12000
+method: POST
+url: '{{baseUrl}}/communications/enquiries'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\n  \"contactName\": \"QA Contact\",\n  \"contactEmail\": \"qa@example.test\",\n  \"contactPhone\"\
+    : \"9800000000\",\n  \"serviceId\": \"{{serviceId}}\"\n}"
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 201", () => pm.response.to.have.status(201));
+
+    if (pm.response.code === 201) pm.collectionVariables.set("enquiryId", pm.response.json().id);'

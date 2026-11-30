@@ -1,0 +1,12 @@
+$kind: http-request
+name: Delete location
+order: 30000
+method: DELETE
+url: '{{baseUrl}}/crm/company-locations/{{locationId}}'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: pm.test("HTTP 204", () => pm.response.to.have.status(204));

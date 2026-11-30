@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, dev]
+  push:
+    branches: [main, dev]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    env:
+      DB_NAME: test_db
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      # CI never serves traffic, but settings intentionally enforce the same
+      # minimum key strength as production whenever DEBUG is false.
+      SECRET_KEY: ci-only-secret-key-with-at-least-32-characters
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements/dev.txt
+
+      - name: Wait for Postgres
+        run: |
+          echo "Waiting for Postgres to be ready on ${DB_HOST:-127.0.0.1}:${DB_PORT:-5432}..."
+          for i in $(seq 1 60); do
+            if bash -c "echo > /dev/tcp/${DB_HOST:-127.0.0.1}/${DB_PORT:-5432}" >/dev/null 2>&1; then
+              echo "Postgres is up"
+              break
+            fi
+            sleep 1
+          done
+          if ! bash -c "echo > /dev/tcp/${DB_HOST:-127.0.0.1}/${DB_PORT:-5432}" >/dev/null 2>&1; then
+            echo "Postgres did not become ready in time" >&2
+            exit 1
+          fi
+
+      - name: Lint and format
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Type check
+        run: make type
+
+      - name: Django and migration checks
+        run: make check
+
+      - name: API and schema tests
+        run: make test
+
+  containers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate local Compose
+        run: docker compose config --quiet
+
+      - name: Validate production Compose
+        env:
+          SECRET_KEY: ci-only-container-secret-with-at-least-32-characters
+          DB_PASSWORD: ci-only-app-password
+          DB_ADMIN_PASSWORD: ci-only-admin-password
+        run: docker compose --env-file .env.production.example -f compose.production.yaml config --quiet
+
+      - name: Build production image
+        run: docker build --target production --tag bcms-backend:ci .
