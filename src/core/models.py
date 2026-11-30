@@ -8,6 +8,8 @@ from src.base.corporate import CorporateRecord
 class OrganizationDetails(CorporateRecord):
     """The workspace's own organization, separate from its CRM companies."""
 
+    business_name_fields = ("name",)
+
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     name = models.CharField(max_length=200)
     legal_name = models.CharField(max_length=255, blank=True)

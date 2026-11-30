@@ -17,6 +17,10 @@ restoration, pagination, engagements, enquiries and interactions against Django.
 
 ## Checks completed
 
+Tenant API regression tests cover name casing on creation and rename, audit
+history on an unrelated edit to an imported company, and district uniqueness
+after normalization.
+
 - `manage.py check`: no issues.
 - `manage.py makemigrations --check --dry-run`: no changes detected.
 - `manage.py migrate --plan`: no pending operations in the migrated QA schemas.
@@ -24,7 +28,7 @@ restoration, pagination, engagements, enquiries and interactions against Django.
 - `manage.py spectacular --urlconf config.tenant_urls --validate --fail-on-warn`:
   generated a valid OpenAPI contract without warnings.
 - `ruff check .` and `git diff --check`: passed.
-- `python -m pytest -q --maxfail=1`: **111 passed, 3 subtests passed**.
+- `python -m pytest -q` passed all 121 tests and 3 subtests.
 - Chrome verified that creating the first user from the platform panel returns HTTP 201
   and lists the account in the tenant directory. A simulated HTML error response
   produced a short error message in the form.

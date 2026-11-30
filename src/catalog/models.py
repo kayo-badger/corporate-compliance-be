@@ -7,6 +7,8 @@ from src.base.corporate import CorporateRecord, choices, nonnegative
 
 
 class ServiceCategory(CorporateRecord):
+    business_name_fields = ("name",)
+
     seed_key = models.SlugField(max_length=100, unique=True, null=True, blank=True, editable=False)
     name = models.CharField(max_length=120)
     description = models.CharField(max_length=300, blank=True)
@@ -25,6 +27,8 @@ class ServiceCategory(CorporateRecord):
 
 
 class Service(CorporateRecord):
+    business_name_fields = ("name",)
+
     seed_key = models.SlugField(max_length=100, unique=True, null=True, blank=True, editable=False)
     name = models.CharField(max_length=120)
     category = models.ForeignKey(ServiceCategory, on_delete=models.PROTECT, related_name="services")

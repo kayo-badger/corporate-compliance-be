@@ -84,7 +84,7 @@ class CorporateAPITests(TenantAPITestCase):
         client = self.post(
             f"{CRM}/clients",
             {
-                "fullName": " New Contact ",
+                "fullName": " new contact ",
                 "phone": "9800000001",
                 "email": "new@example.com",
                 "districtId": 1,
@@ -94,7 +94,8 @@ class CorporateAPITests(TenantAPITestCase):
         assert client["full_name"] == "New Contact"
         assert client["created_by"] == self.admin.pk
         updated = self.patch(
-            f"{CRM}/clients/{client['id']}", {"status": "ACTIVE", "address": "Kathmandu"}
+            f"{CRM}/clients/{client['id']}",
+            {"fullName": "RAM BAHADUR", "status": "ACTIVE", "address": "near the old road"},
         )
         assert updated["updated_by"] == self.admin.pk
         result = self.client.get(
@@ -103,6 +104,13 @@ class CorporateAPITests(TenantAPITestCase):
         assert result["count"] == 1
         assert result["results"][0]["id"] == client["id"]
         saved = Client.objects.get(pk=client["id"])
+        assert (
+            saved.full_name
+            == updated["full_name"]
+            == saved.history.first().full_name
+            == "Ram Bahadur"
+        )
+        assert saved.address == "near the old road"
         assert saved.history.count() == 2
         assert saved.history.first().history_user_id == self.admin.pk
 
@@ -130,6 +138,53 @@ class CorporateAPITests(TenantAPITestCase):
         assert response.status_code == 200
         assert len(response.data) == 77
         assert District.objects.get(pk=1).name == "Achham"
+
+    def test_district_names_are_formatted_before_unique_validation(self):
+        district = District.objects.create(name="new district")
+        assert district.name == "New District"
+        district.name = "western hills"
+        district.save(update_fields=["name"])
+        district.refresh_from_db()
+        assert district.name == "Western Hills"
+        with self.assertRaises(ValidationError):
+            District.objects.create(name="WESTERN HILLS")
+
+    def test_changing_another_field_keeps_imported_company_spelling_and_history(self):
+        Company.objects.filter(pk=self.company.pk).update(registered_name="legacy spelling")
+        updated = self.patch(
+            f"{CRM}/companies/{self.company.pk}", {"contactPerson": "asha o\u2019neill"}
+        )
+        assert updated["registered_name"] == "legacy spelling"
+        assert self.company.history.first().registered_name == "legacy spelling"
+        assert updated["contact_person"] == "Asha O\u2019Neill"
+
+        updated = self.patch(
+            f"{CRM}/companies/{self.company.pk}",
+            {
+                "registeredName": "eSewa and partners pvt. ltd.",
+                "registrationNo": "rEg-a42",
+            },
+        )
+        assert updated["registered_name"] == "eSewa and Partners Pvt. Ltd."
+        assert updated["registration_no"] == "rEg-a42"
+
+        self.company.refresh_from_db()
+        self.company.registered_name = "ABC TRADING PVT. LTD."
+        self.company.save(update_fields=["registered_name"])
+        self.company.refresh_from_db()
+        assert self.company.registered_name == "ABC Trading Pvt. Ltd."
+
+    def test_service_name_formatting_preserves_business_acronyms_and_free_text(self):
+        updated = self.patch(
+            f"{CATALOG}/services/{self.service.pk}",
+            {
+                "name": "vat and pan filing for NGOs (कर दर्ता)",
+                "description": "submit at the ward office",
+            },
+        )
+        self.service.refresh_from_db()
+        assert updated["name"] == self.service.name == "VAT and PAN Filing for NGOs (कर दर्ता)"
+        assert self.service.description == "submit at the ward office"
 
     def test_staff_reference_must_be_active_and_setup_complete(self):
         user = self.make_user("inactive")

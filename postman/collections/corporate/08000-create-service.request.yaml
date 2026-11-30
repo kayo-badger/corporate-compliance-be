@@ -8,12 +8,14 @@ headers:
   Content-Type: application/json
 body:
   type: json
-  content: "{\n  \"name\": \"QA Service {{runId}}\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"feeType\"\
+  content: "{\n  \"name\": \"vat filing for clients {{runId}}\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"feeType\"\
     : \"FIXED\",\n  \"firmFee\": \"1250.50\",\n  \"govtFeeType\": \"FIXED\",\n  \"govtFee\": \"250.00\"\
     \n}"
 scripts:
 - type: afterResponse
   language: text/javascript
   code: 'pm.test("HTTP 201", () => pm.response.to.have.status(201));
+
+    pm.test("Service name is formatted", () => pm.expect(pm.response.json().name).to.equal("VAT Filing for Clients " + pm.collectionVariables.get("runId")));
 
     if (pm.response.code === 201) pm.collectionVariables.set("serviceId", pm.response.json().id);'

@@ -330,7 +330,7 @@ class CoreAndRoleAPITests(TenantAPITestCase):
                     permission_category=PermissionCategory.objects.first(),
                 )
                 token = admin.tokens["access"]
-            assert self.client.get(ORG, HTTP_HOST=first_host).data["name"] == "First workspace"
+            assert self.client.get(ORG, HTTP_HOST=first_host).data["name"] == "First Workspace"
             assert self.client.get(f"{ROLES}/999999", HTTP_HOST=first_host).status_code == 404
             result = self.client.post(
                 ROLES,

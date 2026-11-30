@@ -6,6 +6,11 @@ Each has an initial model/relationship migration pair. CRM additionally seeds
 adds corporate permission categories and capabilities by stable codename.
 Existing roles receive no corporate privileges automatically.
 
+CRM migration `0004_advance_district_sequence` advances the tenant's district
+ID sequence if needed. The original 77 districts were seeded with explicit IDs.
+Apply this migration with `python manage.py migrate_schemas --tenant` so new
+districts can receive an available ID. It does not modify any district rows.
+
 Core migration `0001_initial` adds a singleton organization profile and its
 history; `0002_organization_permissions` seeds view/add/update organization
 capabilities under Core Setup. User migration `0003` adds case-insensitive role

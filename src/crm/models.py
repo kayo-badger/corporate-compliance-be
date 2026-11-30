@@ -4,6 +4,7 @@ from django.db import models
 from django.db.models.functions import Lower
 
 from src.base.corporate import CorporateRecord, choices, nonnegative
+from src.base.names import title_case_name
 
 from .validators import validate_brand_colors, validate_bs_date, validate_past_date
 
@@ -14,11 +15,22 @@ class District(models.Model):
     class Meta:
         ordering = ("name",)
 
+    def clean_fields(self, exclude=None):
+        if isinstance(self.name, str) and "name" not in (exclude or ()):
+            self.name = title_case_name(self.name)
+        super().clean_fields(exclude=exclude)
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
     def __str__(self):
         return self.name
 
 
 class Client(CorporateRecord):
+    personal_name_fields = ("full_name",)
+
     full_name = models.CharField(max_length=200)
     citizenship_no = models.CharField(max_length=100, blank=True)
     phone = models.CharField(max_length=30)
@@ -47,6 +59,9 @@ class Client(CorporateRecord):
 
 
 class Company(CorporateRecord):
+    business_name_fields = ("registered_name",)
+    personal_name_fields = ("contact_person",)
+
     owner = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="companies")
     registered_name = models.CharField(max_length=255)
     company_type = models.CharField(
@@ -154,6 +169,8 @@ class CompanyLocation(CorporateRecord):
 
 
 class CompanyLicence(CorporateRecord):
+    business_name_fields = ("name",)
+
     company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="licences")
     name = models.CharField(max_length=200)
     number = models.CharField(max_length=100)

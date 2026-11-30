@@ -5,6 +5,8 @@ from src.base.corporate import CorporateRecord, choices
 
 
 class Enquiry(CorporateRecord):
+    personal_name_fields = ("contact_name",)
+
     contact_name = models.CharField(max_length=120)
     contact_email = models.EmailField(max_length=150)
     contact_phone = models.CharField(max_length=30)

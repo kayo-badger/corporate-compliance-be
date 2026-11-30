@@ -45,6 +45,14 @@ updatedBy are read-only. Unknown/read-only input is rejected. Model invariants
 validate effective PATCH state. Decimal values are strings, not floating-point
 JSON numbers. See [api-design.md](api-design.md) for errors and null semantics.
 
+Creating or renaming a client, district, company, company contact, licence,
+enquiry contact, service, service category or organization display name applies
+title case. For example, `vat and pan filing` becomes `VAT and PAN Filing`,
+and `eSewa pvt. ltd.` becomes `eSewa Pvt. Ltd.`. Interior connecting words
+stay lowercase. Use the intended mixed case for brands and surnames.
+Edits to other fields preserve existing names. Free text, identifiers,
+email addresses and the organization's legal name retain their supplied casing.
+
 ## Clients and companies
 
 - `/crm/clients`: required fullName and phone; optional citizenshipNo, email,

@@ -77,13 +77,13 @@ class CatalogBootstrapTests(TenantTestCase):
         assert company.typical_duration_min == 15
         assert company.typical_duration_max == 25
         assert Service.objects.filter(name__iexact="Company registration").count() == 1
-        pan = Service.objects.get(name="PAN registration")
+        pan = Service.objects.get(name="PAN Registration")
         assert pan.govt_fee_type == "FIXED"
         assert pan.govt_fee == Decimal("0.00")
-        assert Service.objects.get(name="Tax dispute representation").fee_type == "HOURLY"
-        assert Service.objects.get(name="Tax dispute representation").firm_fee is None
+        assert Service.objects.get(name="Tax Dispute Representation").fee_type == "HOURLY"
+        assert Service.objects.get(name="Tax Dispute Representation").firm_fee is None
         assert Service.objects.get(name="Wada Registration").description == ""
-        assert Service.objects.get(name="VAT return filing").billing_frequency == "MONTHLY"
+        assert Service.objects.get(name="VAT Return Filing").billing_frequency == "MONTHLY"
 
     def test_fixture_ids_are_remapped_to_actual_tenant_category_ids(self):
         with override_settings(CATALOG_AUTO_SEED=False):
@@ -119,10 +119,10 @@ class CatalogBootstrapTests(TenantTestCase):
             )
         self.assert_seed_counts()
         company.refresh_from_db()
-        assert company.name == "Our incorporation package"
+        assert company.name == "Our Incorporation Package"
         assert company.firm_fee == Decimal("17500.00")
         assert company.sort_order == 800
-        assert company.category.name == "Our registration services"
+        assert company.category.name == "Our Registration Services"
         assert Service.objects.get(pk=retired.pk).is_archived
         assert Service.objects.get(pk=paused.pk).status == "ARCHIVED"
         assert Service.history.count() == history_count

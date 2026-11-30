@@ -7,10 +7,13 @@ from django.db import models
 from simple_history.models import HistoricalRecords
 
 from src.base.models import AuditInfoModel
+from src.base.names import title_case_name
 
 
 class CorporateRecord(AuditInfoModel):
     history = HistoricalRecords(inherit=True)
+    personal_name_fields: ClassVar[tuple[str, ...]] = ()
+    business_name_fields: ClassVar[tuple[str, ...]] = ()
 
     class Meta:
         abstract = True
@@ -58,7 +61,28 @@ class CorporateRecord(AuditInfoModel):
         if errors:
             raise ValidationError(errors)
 
+    def normalize_changed_names(self, update_fields):
+        proposed = {}
+        for field in (*self.personal_name_fields, *self.business_name_fields):
+            if update_fields is not None and field not in update_fields:
+                continue
+            value = getattr(self, field)
+            if isinstance(value, str):
+                formatted = title_case_name(value, business=field in self.business_name_fields)
+                if formatted != value:
+                    proposed[field] = formatted
+        if not proposed:
+            return
+        # Preserve imported spellings when a different field is edited or archived.
+        previous = {}
+        if not self._state.adding:
+            previous = type(self).objects.filter(pk=self.pk).values(*proposed).first() or {}
+        for field, formatted in proposed.items():
+            if getattr(self, field) != previous.get(field):
+                setattr(self, field, formatted)
+
     def save(self, *args, **kwargs):
+        self.normalize_changed_names(kwargs.get("update_fields"))
         for field in self._meta.fields:
             value = getattr(self, field.attname)
             if isinstance(field, models.CharField) and isinstance(value, str):

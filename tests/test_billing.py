@@ -90,7 +90,7 @@ class BillingTests(TenantAPITestCase):
         }
         bill = self.post(BILLS, self.draft, 201)
         url = f"{BILLS}/{bill['id']}"
-        assert bill["issuer"]["name"] == "Original issuer"
+        assert bill["issuer"]["name"] == "Original Issuer"
         assert bill["amounts"] == preview
         assert bill["status"] == "OVERDUE"
         assert self.post(BILLS, self.draft, 200)["id"] == bill["id"]
@@ -114,7 +114,7 @@ class BillingTests(TenantAPITestCase):
         org.name = "Renamed issuer"
         org.save()
         current = self.client.get(url).json()
-        assert current["status"] == "PAID" and current["issuer"]["name"] == "Original issuer"
+        assert current["status"] == "PAID" and current["issuer"]["name"] == "Original Issuer"
         assert current["payments"][0]["recordedBy"] == self.admin.username
         assert Payment.objects.count() == 2
         assert Bill.objects.get().history.first().history_user_id == self.admin.pk
