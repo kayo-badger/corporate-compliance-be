@@ -7,6 +7,7 @@ from django.core import serializers
 from django.db import connection, transaction
 from django_tenants.utils import get_public_schema_name
 
+from src.crm.models import CompanyCategory
 from src.user.models import User
 from tenants.models import Tenant
 
@@ -17,6 +18,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 @dataclass
 class CatalogSeedResult:
+    company_categories_created: int = 0
     categories_created: int = 0
     services_created: int = 0
     records_adopted: int = 0
@@ -75,6 +77,12 @@ def seed_default_catalog(*, actor=None):
         return None
 
     result = CatalogSeedResult()
+    company_fixture = FIXTURES.parents[1] / "crm" / "fixtures" / "company_categories_v1.json"
+    for template in _fixture(company_fixture, CompanyCategory):
+        if _existing(template, actor, result) is None:
+            template.created_by = actor
+            template.save(force_insert=True)
+            result.company_categories_created += 1
     categories = {}
     for template in _fixture("default_service_categories.json", ServiceCategory):
         fixture_id = template.pk

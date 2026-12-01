@@ -18,6 +18,7 @@ from django_tenants.utils import schema_context
 from control_plane.serializers import TenantCreateSerializer, TenantUserCreateSerializer
 from src.catalog.bootstrap import _fixture, seed_default_catalog
 from src.catalog.models import Service, ServiceCategory
+from src.crm.models import CompanyCategory
 from src.user.models import User
 
 
@@ -49,8 +50,23 @@ class CatalogBootstrapTests(TenantTestCase):
         )
 
     def assert_seed_counts(self):
+        assert CompanyCategory.objects.count() == 10
         assert ServiceCategory.objects.count() == 10
         assert Service.objects.count() == 44
+
+    def test_company_category_reseed_preserves_renames_and_deletions(self):
+        actor = self.create_actor()
+        category = CompanyCategory.objects.get(seed_key="it")
+        category.name = "Software"
+        category.updated_by = actor
+        category.save()
+        category.is_archived = True
+        category.save()
+        result = seed_default_catalog(actor=actor)
+        assert result.company_categories_created == 0
+        self.assert_seed_counts()
+        category.refresh_from_db()
+        assert category.is_archived and category.name == "Software"
 
     def test_new_schema_waits_for_an_audit_actor_then_first_account_loads_fixtures(self):
         assert User.objects.count() == 0

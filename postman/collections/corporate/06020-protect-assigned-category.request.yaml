@@ -1,0 +1,11 @@
+$kind: http-request
+name: Protect an assigned company category
+order: 6020
+method: DELETE
+url: '{{baseUrl}}/crm/company-categories/{{companyCategoryId}}'
+headers:
+  Host: '{{tenantHost}}'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: pm.test("Assigned category is protected", () => pm.response.to.have.status(409));

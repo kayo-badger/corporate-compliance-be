@@ -84,6 +84,13 @@ Staff edit their own names and phone numbers through `PATCH /user-mod/account/me
   districtId, address, status (ACTIVE default, PROSPECT, DORMANT), relationshipOwnerId.
   An assigned `relationshipOwner` includes `username`, `firstName`, `middleName`, `lastName`, `fullName`, `id` and `email`. The Clients list uses the name or, when absent, the username.
   Filters: status, districtId, relationshipOwnerId. Search name/phone/email/address.
+- `/crm/company-categories` lists and creates tenant industry categories. GET, PATCH
+  and DELETE on `/crm/company-categories/{id}` read, rename and remove one category.
+  A name is required (120 characters maximum) and unique among live categories
+  regardless of case. The four capabilities are `view_company_category`,
+  `add_company_category`, `update_company_category` and `delete_company_category`.
+  A linked company, including an archived company, makes `canDelete` false and
+  DELETE returns 409.
 - `/crm/companies`: required ownerId, registeredName, companyType. Types:
   PRIVATE_LIMITED, SOLE_PROPRIETORSHIP, PARTNERSHIP, COOPERATIVE, NGO.
   Optional registrationNo, pan, vat, fiscalYearEnd (Ashadha 31 default or Paush 30),
@@ -92,6 +99,9 @@ Staff edit their own names and phone numbers through `PATCH /user-mod/account/me
   companyStatus (ACTIVE default, INACTIVE), lastFyAudited, lastAnnualReturnFiled,
   paidUpCapital, currency (NPR default), turnoverBand, employeeBand,
   socialSecurityRegistered, facebookPageUrl, logoUrl and brandColors.
+  Send `categoryId` to assign an industry or `null` to clear it. Omitting it
+  on PATCH preserves the assignment. List, detail and profile include `categoryId`
+  and `categoryName`. Filter the company list by `categoryId`.
   PAN and VAT are optional. A nonblank number belongs to one company per tenant, including archived companies. Both fields on that company may hold the same number. Creates and updates that reuse another company’s number return HTTP 400 on the conflicting field.
   Filters: ownerId, companyType, companyStatus; search registered name/registration/PAN/VAT/owner.
   List, detail and profile responses expose read-only `canDelete`. It is true when the company has no dependent business records. Deletion also requires the company delete permission.

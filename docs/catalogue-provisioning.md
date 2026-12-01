@@ -1,5 +1,9 @@
 # Default service catalogue and tenant provisioning
 
+The same tenant bootstrap loads ten industry categories from
+`src/crm/fixtures/company_categories_v1.json`. They belong to the CRM company
+catalogue. Repeating `seed_catalog <schema_name>` preserves category edits and deletions.
+
 New workspaces receive 10 service categories and 44 services from the supplied
 `bcms_services (1).json`, converted into Django JSON fixtures:
 

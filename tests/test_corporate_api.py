@@ -13,6 +13,7 @@ from src.communications.models import Interaction
 from src.crm.models import (
     Client,
     Company,
+    CompanyCategory,
     CompanyLicence,
     CompanyLocation,
     CompanyNote,
@@ -83,6 +84,42 @@ class CorporateAPITests(TenantAPITestCase):
         payload = {"companyId": self.company.pk, "serviceId": self.service.pk}
         payload.update(overrides)
         return self.post(ENGAGEMENTS, payload)
+
+    def test_company_category_crud_assignment_and_protection(self):
+        path = f"{CRM}/company-categories"
+        company = f"{CRM}/companies/{self.company.pk}"
+        assert self.client.get(company).json()["categoryId"] is None
+        for name in ("", "   ", "x" * 121):
+            assert self.client.post(path, {"name": name}, format="json").status_code == 400
+        category = self.post(path, {"name": "  it  "})
+        pk = category["id"]
+        detail = f"{path}/{pk}"
+        assert category["name"] == "IT"
+        assert self.client.post(path, {"name": "It"}, format="json").status_code == 400
+        assert self.patch(company, {"categoryId": pk})["category_name"] == "IT"
+        assert self.client.get(detail).json()["canDelete"] is False
+        assert self.client.delete(detail).status_code == 409
+        self.patch(detail, {"name": "Technology"})
+        rows = self.client.get(f"{CRM}/companies", {"categoryId": pk}).json()["results"]
+        assert [(row["id"], row["categoryName"]) for row in rows] == [
+            (self.company.pk, "Technology")
+        ]
+        assert self.client.get(company + "/profile").json()["categoryName"] == "Technology"
+        assert self.patch(company, {"categoryId": None})["category_id"] is None
+        assert self.client.get(detail).json()["canDelete"] is True
+        assert self.client.delete(detail).status_code == 204
+        assert self.client.get(detail).status_code == 404
+        assert self.client.patch(company, {"categoryId": pk}, format="json").status_code == 400
+
+    def test_company_category_permissions(self):
+        user = self.make_user("sector-reader", "STAFF")
+        role = UserRole.objects.get(codename="STAFF")
+        path = f"{CRM}/company-categories"
+        self.authenticate(user.username)
+        assert self.client.get(path).status_code == 403
+        role.permissions.add(Permission.objects.get(codename="view_company_category"))
+        assert self.client.get(path).status_code == 200
+        assert self.client.post(path, {"name": "IT"}, format="json").status_code == 403
 
     def test_company_tax_numbers_are_exclusive_across_pan_and_vat(self):
         url = f"{CRM}/companies"
@@ -762,6 +799,9 @@ class CorporateAPITests(TenantAPITestCase):
                     created_by=other_admin,
                 )
                 foreign_id = foreign.pk
+                foreign_category = CompanyCategory.objects.create(
+                    id=999999, name="Private industry", created_by=other_admin
+                )
                 other_token = other_admin.tokens["access"]
             denied = self.client.get(f"{CRM}/clients", HTTP_HOST="corporate-other.test.localhost")
             assert denied.status_code == 401, denied.data
@@ -776,6 +816,21 @@ class CorporateAPITests(TenantAPITestCase):
                 HTTP_HOST=first_host,
             )
             assert result.status_code == 400
+            assert (
+                self.client.get(
+                    f"{CRM}/company-categories/{foreign_category.pk}", HTTP_HOST=first_host
+                ).status_code
+                == 404
+            )
+            assert (
+                self.client.patch(
+                    f"{CRM}/companies/{self.company.pk}",
+                    {"categoryId": foreign_category.pk},
+                    format="json",
+                    HTTP_HOST=first_host,
+                ).status_code
+                == 400
+            )
             self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {other_token}")
             assert self.client.get(f"{CRM}/clients", HTTP_HOST=first_host).status_code == 401
         finally:

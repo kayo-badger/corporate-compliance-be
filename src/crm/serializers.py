@@ -7,6 +7,7 @@ from src.user.models import User
 from .models import (
     Client,
     Company,
+    CompanyCategory,
     CompanyLicence,
     CompanyLocation,
     CompanyNote,
@@ -74,7 +75,26 @@ class ClientSerializer(CorporateSerializer):
         read_only_fields = AUDIT_FIELDS
 
 
+class CompanyCategorySerializer(CorporateSerializer):
+    can_delete = serializers.BooleanField(read_only=True, default=True)
+
+    class Meta:
+        model = CompanyCategory
+        fields = (*AUDIT_FIELDS, "name", "can_delete")
+        read_only_fields = AUDIT_FIELDS
+
+    def validate_name(self, name):
+        matches = CompanyCategory.objects.filter(name__iexact=name, is_archived=False)
+        if self.instance:
+            matches = matches.exclude(pk=self.instance.pk)
+        if matches.exists():
+            raise serializers.ValidationError("A company category with this name already exists.")
+        return name
+
+
 class CompanyListSerializer(serializers.ModelSerializer):
+    category_id = serializers.IntegerField(read_only=True, allow_null=True)
+    category_name = serializers.CharField(source="category.name", read_only=True, default=None)
     can_delete = serializers.BooleanField(read_only=True)
     owner_id = serializers.IntegerField(read_only=True)
     owner_name = serializers.CharField(source="owner.full_name", read_only=True)
@@ -88,6 +108,8 @@ class CompanyListSerializer(serializers.ModelSerializer):
             "owner_name",
             "registered_name",
             "company_type",
+            "category_id",
+            "category_name",
             "registration_no",
             "pan",
             "vat",
@@ -100,6 +122,10 @@ class CompanyListSerializer(serializers.ModelSerializer):
 
 
 class CompanySerializer(CorporateSerializer):
+    category_id = LiveRelatedField(
+        source="category", queryset=CompanyCategory.objects.all(), required=False, allow_null=True
+    )
+    category_name = serializers.CharField(source="category.name", read_only=True, default=None)
     can_delete = serializers.BooleanField(read_only=True, default=True)
     owner_id = LiveRelatedField(source="owner", queryset=Client.objects.all())
     owner_name = serializers.CharField(source="owner.full_name", read_only=True)
@@ -108,6 +134,8 @@ class CompanySerializer(CorporateSerializer):
         model = Company
         fields: tuple[str, ...] = (
             *AUDIT_FIELDS,
+            "category_id",
+            "category_name",
             "can_delete",
             "owner_id",
             "owner_name",

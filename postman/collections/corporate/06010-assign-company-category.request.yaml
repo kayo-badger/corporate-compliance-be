@@ -1,0 +1,20 @@
+$kind: http-request
+name: Assign the company category
+order: 6010
+method: PATCH
+url: '{{baseUrl}}/crm/companies/{{companyId}}'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: |
+    {"categoryId": {{companyCategoryId}}}
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |
+    pm.test("Company category assigned", () => {
+      pm.response.to.have.status(200);
+      pm.expect(pm.response.json().categoryId).to.equal(Number(pm.collectionVariables.get("companyCategoryId")));
+    });

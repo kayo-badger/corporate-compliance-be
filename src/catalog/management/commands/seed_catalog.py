@@ -7,7 +7,7 @@ from tenants.models import Tenant
 
 class Command(BaseCommand):
     help = (
-        "Fill missing default service categories/services in one tenant without overwriting edits."
+        "Fill missing default company categories, service categories and services in one tenant."
     )
 
     def add_arguments(self, parser):
@@ -28,7 +28,8 @@ class Command(BaseCommand):
             )
         self.stdout.write(
             self.style.SUCCESS(
-                f"{schema}: created {result.categories_created} categories and {result.services_created} services; "
+                f"{schema}: created {result.company_categories_created} company categories, "
+                f"{result.categories_created} service categories and {result.services_created} services; "
                 f"adopted {result.records_adopted} existing records; skipped {result.services_skipped} services under archived categories."
             )
         )

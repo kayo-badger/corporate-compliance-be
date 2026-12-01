@@ -93,7 +93,29 @@ class Client(ProtectedCRMRecord):
         return self.full_name
 
 
+class CompanyCategory(ProtectedCRMRecord):
+    business_name_fields = ("name",)
+    seed_key = models.SlugField(max_length=100, unique=True, null=True, blank=True, editable=False)
+    name = models.CharField(max_length=120)
+
+    class Meta(CorporateRecord.Meta):
+        ordering = ("name", "pk")
+        constraints = (
+            models.UniqueConstraint(
+                Lower("name"),
+                condition=models.Q(is_archived=False),
+                name="crm_live_company_category_name",
+            ),
+        )
+
+    def __str__(self):
+        return self.name
+
+
 class Company(ProtectedCRMRecord):
+    category = models.ForeignKey(
+        CompanyCategory, on_delete=models.PROTECT, related_name="companies", null=True, blank=True
+    )
     tax_number_conflict = "Another company already uses this number as its PAN or VAT."
     business_name_fields = ("registered_name",)
     personal_name_fields = ("contact_person",)

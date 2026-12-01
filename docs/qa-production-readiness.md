@@ -116,3 +116,7 @@ Catalogue tests check deletion of unused services and protection for services li
 Company deletion tests cover list and detail eligibility, archived profile records, standing discounts, bills, engagements and companies with only a tax identifier.
 
 Client deletion tests cover unused clients and clients linked to active or archived companies, stakeholder assignments and interactions.
+
+Company category checks cover tenant fixture loading and reseeding, role permissions,
+case-insensitive duplicates, assignment and clearing, linked deletion conflicts
+and company list and profile responses.

@@ -1,0 +1,21 @@
+$kind: http-request
+name: Create a company category
+order: 5500
+method: POST
+url: '{{baseUrl}}/crm/company-categories'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: |
+    {"name":"Consulting {{runId}}"}
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |
+    pm.test("Unused category created", () => {
+      pm.response.to.have.status(201);
+      pm.expect(pm.response.json().canDelete).to.be.true;
+    });
+    if (pm.response.code === 201) pm.collectionVariables.set("companyCategoryId", pm.response.json().id);

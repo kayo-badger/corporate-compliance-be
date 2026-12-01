@@ -17,6 +17,7 @@ from .filters import (
 from .models import (
     Client,
     Company,
+    CompanyCategory,
     CompanyLicence,
     CompanyLocation,
     CompanyNote,
@@ -25,6 +26,7 @@ from .models import (
 )
 from .serializers import (
     ClientSerializer,
+    CompanyCategorySerializer,
     CompanyLicenceSerializer,
     CompanyListSerializer,
     CompanyLocationSerializer,
@@ -59,8 +61,21 @@ class ClientViewSet(CorporateViewSet):
             raise Conflict(reason)
 
 
+class CompanyCategoryViewSet(CorporateViewSet):
+    queryset = CompanyCategory.with_delete_eligibility()
+    serializer_class = CompanyCategorySerializer
+    permission_resource = "company_category"
+    search_fields = ("name",)
+    ordering_fields = ("id", "name")
+    ordering = ("name", "id")
+
+    def check_archive(self, instance):
+        if instance.archive_block_reason():
+            raise Conflict("This category is assigned to a company and cannot be deleted.")
+
+
 class CompanyViewSet(CorporateViewSet):
-    queryset = Company.with_delete_eligibility().select_related("owner")
+    queryset = Company.with_delete_eligibility().select_related("owner", "category")
     serializer_class = CompanySerializer
     permission_resource = "company"
     filterset_class = CompanyFilter

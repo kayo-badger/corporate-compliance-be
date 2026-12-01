@@ -13,6 +13,7 @@ from src.core.models import OrganizationDetails
 from src.crm.models import (
     Client,
     Company,
+    CompanyCategory,
     CompanyLicence,
     CompanyLocation,
     CompanyNote,
@@ -66,6 +67,14 @@ RESOURCES = (
     ),
     AuditResource("client", Client, "Clients", "view_client", scope_to_tenant, str),
     AuditResource("company", Company, "Companies", "view_company", scope_to_tenant, str),
+    AuditResource(
+        "company-category",
+        CompanyCategory,
+        "Company categories",
+        "view_company_category",
+        scope_to_tenant,
+        str,
+    ),
     AuditResource(
         "company-location",
         CompanyLocation,

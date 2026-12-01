@@ -25,6 +25,7 @@ class ClientFilter(RecordFilter):
 
 
 class CompanyFilter(RecordFilter):
+    category_id = IdFilter()
     owner_id = IdFilter()
 
     class Meta:

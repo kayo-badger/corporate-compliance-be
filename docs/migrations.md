@@ -1,5 +1,13 @@
 # Corporate migration baseline
 
+For company categories, run `python manage.py migrate_schemas --tenant` during
+backend rollout. CRM migrations 0006 and 0007 add the nullable category field,
+its audit history, four permissions and ten industry defaults. Existing companies
+remain uncategorized. Existing workspaces with an account receive the defaults
+in the data migration. New workspaces receive them at first-account provisioning.
+Existing custom roles keep their grants. Workspace admins can grant category permissions
+through User Management.
+
 This port adds CRM, catalogue, engagements and communications as tenant apps.
 Each has an initial model/relationship migration pair. CRM additionally seeds
 77 Nepal districts with the IDs used in the Java seed. User migration 0002

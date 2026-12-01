@@ -6,6 +6,7 @@ from src.libs.corporate import CorporateAdminMixin
 from .models import (
     Client,
     Company,
+    CompanyCategory,
     CompanyLicence,
     CompanyLocation,
     CompanyNote,
@@ -20,6 +21,7 @@ class CorporateAdmin(CorporateAdminMixin, SimpleHistoryAdmin):
 
 admin.site.register(Client, CorporateAdmin)
 admin.site.register(Company, CorporateAdmin)
+admin.site.register(CompanyCategory, CorporateAdmin)
 admin.site.register(CompanyLocation, CorporateAdmin)
 admin.site.register(CompanyLicence, CorporateAdmin)
 admin.site.register(CompanyStakeholder, CorporateAdmin)

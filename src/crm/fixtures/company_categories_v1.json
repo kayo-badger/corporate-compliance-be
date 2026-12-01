@@ -1,0 +1,72 @@
+[
+  {
+    "model": "crm.companycategory",
+    "fields": {
+      "seed_key": "it",
+      "name": "IT"
+    }
+  },
+  {
+    "model": "crm.companycategory",
+    "fields": {
+      "seed_key": "agriculture",
+      "name": "Agriculture"
+    }
+  },
+  {
+    "model": "crm.companycategory",
+    "fields": {
+      "seed_key": "construction",
+      "name": "Construction"
+    }
+  },
+  {
+    "model": "crm.companycategory",
+    "fields": {
+      "seed_key": "education",
+      "name": "Education"
+    }
+  },
+  {
+    "model": "crm.companycategory",
+    "fields": {
+      "seed_key": "financial-services",
+      "name": "Financial Services"
+    }
+  },
+  {
+    "model": "crm.companycategory",
+    "fields": {
+      "seed_key": "healthcare",
+      "name": "Healthcare"
+    }
+  },
+  {
+    "model": "crm.companycategory",
+    "fields": {
+      "seed_key": "hospitality-and-tourism",
+      "name": "Hospitality and Tourism"
+    }
+  },
+  {
+    "model": "crm.companycategory",
+    "fields": {
+      "seed_key": "manufacturing",
+      "name": "Manufacturing"
+    }
+  },
+  {
+    "model": "crm.companycategory",
+    "fields": {
+      "seed_key": "retail-and-wholesale",
+      "name": "Retail and Wholesale"
+    }
+  },
+  {
+    "model": "crm.companycategory",
+    "fields": {
+      "seed_key": "transportation-and-logistics",
+      "name": "Transportation and Logistics"
+    }
+  }
+]
