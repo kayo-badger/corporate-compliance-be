@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 
 from rest_framework import serializers as s
@@ -61,6 +62,11 @@ class PaymentInput(BillingInput):
     notes = s.CharField(max_length=1000, default="", allow_blank=True)
 
 
+class DraftIssueInput(BillingInput):
+    firm_fee = money_field(min_value=0)
+    govt_fee = money_field(min_value=0)
+
+
 class VoidInput(BillingInput):
     reason = s.CharField(max_length=500)
 
@@ -76,9 +82,9 @@ class Amounts(s.Serializer):
 
 
 class LineOutput(s.ModelSerializer):
-    total = money_field(read_only=True, max_digits=15)
-    firm_fee = money_field()
-    govt_fee = money_field()
+    total = money_field(read_only=True, max_digits=15, allow_null=True)
+    firm_fee = money_field(allow_null=True)
+    govt_fee = money_field(allow_null=True)
 
     class Meta:
         model = BillLine
@@ -124,6 +130,7 @@ class IssuerOutput(s.Serializer):
 
 
 class BillOutput(s.ModelSerializer):
+    issue_date = s.SerializerMethodField()
     issuer = IssuerOutput()
     items = LineOutput(many=True)
     payments = PaymentOutput(many=True)
@@ -137,11 +144,15 @@ class BillOutput(s.ModelSerializer):
     standing_discount_value = money_field()
     extra_discount_value = money_field()
 
+    def get_issue_date(self, bill: Bill) -> date | None:
+        return None if bill.is_draft else bill.issue_date
+
     class Meta:
         model = Bill
         fields = (
             "id",
             "bill_number",
+            "engagement_id",
             "company_id",
             "company_name",
             "client_name",

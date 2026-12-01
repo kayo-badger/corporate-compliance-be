@@ -1,3 +1,5 @@
+import hashlib
+import json
 from datetime import date
 
 from django.db import transaction
@@ -7,11 +9,16 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
+from src.billing.services import lock_key
 from src.libs.corporate import Conflict, CorporateViewSet, lock_references
 
 from .filters import EngagementFilter
 from .models import Engagement
-from .serializers import EngagementReorderSerializer, EngagementSerializer
+from .serializers import (
+    EngagementCreateSerializer,
+    EngagementReorderSerializer,
+    EngagementSerializer,
+)
 
 
 class EngagementViewSet(CorporateViewSet):
@@ -30,16 +37,36 @@ class EngagementViewSet(CorporateViewSet):
         "board_position",
     )
 
-    def perform_create(self, serializer):
-        values = serializer.validated_data
-        lock_references(values)
-        service = values["service"]
-        # Capture the locked catalogue row, including a fee edited while the
-        # request was being validated. Explicit null remains an unquoted fee.
-        if "agreed_fee" not in serializer.initial_data:
-            values["agreed_fee"] = service.firm_fee
-        values["currency"] = service.currency
-        serializer.save(created_by=self.request.user)
+    @extend_schema(
+        request=EngagementCreateSerializer,
+        responses={201: EngagementSerializer, 200: EngagementSerializer},
+    )
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        data = request.data.copy()
+        key = None
+        fingerprint = ""
+        if "request_key" in data:
+            key = serializers.UUIDField().run_validation(data["request_key"])
+            del data["request_key"]
+            lock_key("engagement", key)
+            fingerprint = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+            previous = Engagement.objects.filter(request_key=key).first()
+            if previous:
+                if (
+                    previous.created_by_id != request.user.pk
+                    or previous.request_hash != fingerprint
+                ):
+                    raise Conflict("This engagement request key was used for a different request.")
+                if previous.is_archived:
+                    raise Conflict("This engagement has already been archived.")
+                return Response(self.get_serializer(previous).data)
+        serializer = self.get_serializer(data=data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(created_by=request.user, request_key=key, request_hash=fingerprint)
+        return Response(
+            serializer.data, status=201, headers=self.get_success_headers(serializer.data)
+        )
 
     def perform_update(self, serializer):
         values = dict(serializer.validated_data)

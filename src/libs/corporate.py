@@ -98,6 +98,10 @@ def lock_references(values):
     for key, value in sorted(
         values.items(),
         key=lambda item: (
+            # Billing and engagement creation lock the company before catalogue rows.
+            0
+            if isinstance(item[1], models.Model) and item[1]._meta.label_lower == "crm.company"
+            else 1,
             item[1]._meta.db_table if isinstance(item[1], models.Model) else "",
             item[0],
         ),

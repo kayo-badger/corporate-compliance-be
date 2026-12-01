@@ -15,7 +15,9 @@ resources. Inactive/archived accounts and legacy student accounts cannot use the
 Tokens from another tenant are rejected. Public/platform hosts do not expose
 these corporate routes. Tenant superusers can administer all corporate resources.
 
-Login and `GET /user-mod/account/me` return `mustChangePassword`. When true,
+Login and `GET /user-mod/account/me` include read-only account status (`isActive`),
+the join date (`dateJoined`), and the most recent sign-in (`lastLogin`).
+Both return `mustChangePassword`. When true,
 POST `currentPassword` and `newPassword` to `/user-mod/account/change-password`
 and use the new access and refresh tokens from the response. Passwords preserve
 leading and trailing spaces.
@@ -165,6 +167,11 @@ Live category/service names are case-insensitively unique.
 
 ## Engagements
 
+Creating an engagement creates one linked single-service bill in the same tenant
+transaction. Supply an optional UUID `requestKey` on POST to replay a successful
+submission with the same payload and account (200). A reused key with a different
+payload returns 409. Updates, board moves and archives preserve the original bill.
+
 The board lists cards with `ordering=board_position,start_date,id`. Staff with
 `update_company_service` can POST `/engagements/{id}/reorder` with the column
 `status`, an `anchorId` in the same column, and `placement` of `before` or
@@ -207,6 +214,14 @@ preserves existing engagements and their ongoing status changes.
 
 ## Billing
 
+Engagement bills expose `engagementId` and use a quantity of one, the current
+workspace date, no due date, zero extra discount and zero tax. Fixed NPR prices
+issue immediately with any applicable standing discount. Quoted or hourly work,
+missing charges, charges needing conversion to NPR and custom fee overrides
+produce a `DRAFT`. Missing line fees are null. Drafts are excluded from summary
+totals and cannot accept payments. A fully discounted engagement can have a
+zero balance. Existing engagements are not billed retroactively.
+
 All routes below use the tenant API base. Bills are denominated in NPR.
 The billing directory accepts any of `view_company_bill`, `add_company_bill`,
 or `update_company_bill`. A role with only `manage_company_discount` can
@@ -219,6 +234,7 @@ access discounts and their company/category pickers.
 | GET | `/billing/bills/summary` | Receivables and overdue balances across the workspace, excluding void bills. |
 | POST | `/billing/bills/preview` | Calculate a draft using the active company discount. Requires add_company_bill. |
 | POST | `/billing/bills` | Issue the bill. Returns 201 on creation and 200 on an identical retry. Requires add_company_bill. |
+| POST | `/billing/bills/{id}/issue` | Issue the existing draft with `firmFee` and `govtFee` in NPR. Uses today's date and the current applicable company discount. Requires add_company_bill. An already issued bill returns 409. |
 | POST | `/billing/bills/{id}/payments` | Record a payment. Requires update_company_bill. |
 | POST | `/billing/bills/{id}/void` | Void an unpaid bill with a reason. Requires update_company_bill. |
 | GET | `/billing/bills/options/companies`, `/billing/bills/options/services` | Search up to 30 live companies or active NPR services. |

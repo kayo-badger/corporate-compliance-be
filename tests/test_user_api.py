@@ -94,6 +94,10 @@ class AuthFlowTests(UserAPITestCase):
         assert response.status_code == status.HTTP_200_OK
         assert response.data["permissions"] == login_data["permissions"]
         assert response.data["username"] == "head1"
+        assert response.json()["isActive"] is True
+        for key in ("date_joined", "last_login"):
+            assert response.data[key] == login_data[key]
+            assert response.data[key] is not None
 
     def test_me_requires_authentication(self):
         assert self.client.get(f"{BASE}/account/me").status_code == status.HTTP_401_UNAUTHORIZED

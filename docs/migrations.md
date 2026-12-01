@@ -1,5 +1,9 @@
 # Corporate migration baseline
 
+Run `python manage.py migrate_schemas --tenant` for billing 0003 and engagements
+0004 during rollout. Existing bills remain issued and existing engagements keep
+their historical data. Automatic billing starts with newly created engagements.
+
 Engagements migration 0003 adds nullable board positions and their history.
 Run `python manage.py migrate_schemas --tenant` before deploying the updated
 board. Existing cards use start date and ID order until reordered.

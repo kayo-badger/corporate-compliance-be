@@ -27,6 +27,7 @@ from .serializers import (
     CompanyOption,
     DiscountInput,
     DiscountOutput,
+    DraftIssueInput,
     PaymentInput,
     SummaryOutput,
     VoidInput,
@@ -95,6 +96,7 @@ class BillViewSet(GenericViewSet):
         "retrieve": READ,
         "summary": READ,
         "create": {"add_company_bill"},
+        "issue": {"add_company_bill"},
         "preview": {"add_company_bill"},
         "payments": {"update_company_bill"},
         "void": {"update_company_bill"},
@@ -110,6 +112,8 @@ class BillViewSet(GenericViewSet):
     def list(self, request):
         data = validated(BillFilters, underscoreize(request.query_params))
         qs = self.get_queryset()
+        if "from_date" in data or "to_date" in data:
+            qs = qs.filter(is_draft=False)
         for field, lookup in (
             ("company_id", "company_id"),
             ("status", "payment_status"),
@@ -142,6 +146,12 @@ class BillViewSet(GenericViewSet):
         return Response(
             BillOutput(self.get_queryset().get(pk=pk)).data, status=201 if created else 200
         )
+
+    @extend_schema(request=DraftIssueInput, responses=BillOutput)
+    @action(detail=True, methods=["post"])
+    def issue(self, request, pk=None):
+        services.issue_draft(pk, validated(DraftIssueInput, request.data), request.user)
+        return self.retrieve(request, pk)
 
     @extend_schema(request=BillInput, responses=Amounts)
     @action(detail=False, methods=["post"])

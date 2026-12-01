@@ -10,4 +10,4 @@ scripts:
   language: text/javascript
   code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
 
-    pm.test("One company bill", () => pm.expect(pm.response.json().count).to.equal(1));'
+    pm.test("Manual and engagement bills listed", () => { const page = pm.response.json(); pm.expect(page.count).to.equal(2); pm.expect(page.results.filter(b => b.engagementId === Number(pm.collectionVariables.get("engagementId")))).to.have.lengthOf(1); });'

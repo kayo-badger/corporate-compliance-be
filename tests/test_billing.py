@@ -1,20 +1,24 @@
 from datetime import timedelta
+from decimal import Decimal
+from unittest.mock import patch
 from uuid import uuid4
 
 from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 from django_tenants.utils import schema_context
 
-from src.billing.models import Bill, Payment
+from src.billing.models import Bill, BillLine, Payment
 from src.catalog.models import Service, ServiceCategory
 from src.core.models import OrganizationDetails
 from src.crm.models import Client, Company
+from src.engagements.models import Engagement
 from src.user.models import Permission, User, UserRole
 from tenants.models import Domain, Tenant
 from tests.base import INTERNAL, TenantAPITestCase
 
 BILLS = f"{INTERNAL}/billing/bills"
 DISCOUNTS = f"{INTERNAL}/billing/discounts"
+ENGAGEMENTS = f"{INTERNAL}/engagements/"
 
 
 class BillingTests(TenantAPITestCase):
@@ -122,6 +126,105 @@ class BillingTests(TenantAPITestCase):
         totals = self.client.get(BILLS + "/summary").json()
         assert totals["collected"] == totals["billed"] == 234.70
         assert totals["unpaidCount"] == totals["overdueAmount"] == totals["outstanding"] == 0
+
+    def test_fixed_engagement_issues_one_discounted_bill_and_replays_safely(self):
+        self.service.fee_type = self.service.govt_fee_type = "FIXED"
+        self.service.firm_fee, self.service.govt_fee = Decimal("1500"), Decimal("125")
+        self.service.save()
+        self.client.put(f"{DISCOUNTS}/{self.company.pk}", self.rule, format="json")
+        data = {
+            "companyId": self.company.pk,
+            "serviceId": self.service.pk,
+            "status": "COMPLETED",
+            "requestKey": str(uuid4()),
+        }
+        created = self.post(ENGAGEMENTS, data, 201)
+        assert self.post(ENGAGEMENTS, data, 200)["id"] == created["id"]
+        self.post(ENGAGEMENTS, {**data, "priority": "HIGH"}, 409)
+        assert (
+            self.client.patch(
+                f"{ENGAGEMENTS}{created['id']}", {"priority": "HIGH"}, format="json"
+            ).status_code
+            == 200
+        )
+        bill = Bill.objects.get(engagement_id=created["id"])
+        assert Bill.objects.count() == BillLine.objects.count() == 1
+        assert bill.created_by == self.admin and not bill.is_draft
+        assert bill.total == Decimal("1475.00")
+        assert self.client.get(f"{BILLS}/{bill.pk}").json()["engagementId"] == created["id"]
+
+    def test_engagement_draft_is_priceable_only_by_billing_staff(self):
+        self.service.govt_fee_type = "BY_CAPITAL"
+        self.service.save()
+        role = UserRole.objects.create(
+            codename="ENGAGEMENT_STAFF", name="Engagement staff", created_by=self.admin
+        )
+        role.permissions.set(
+            Permission.objects.filter(codename__in=["add_company_service", "view_company_bill"])
+        )
+        user = self.make_user("engagementclerk", role.codename)
+        self.authenticate(user.username)
+        created = self.post(
+            ENGAGEMENTS, {"companyId": self.company.pk, "serviceId": self.service.pk}, 201
+        )
+        bill = self.client.get(BILLS, {"status": "DRAFT"}).json()["results"][0]
+        assert bill["engagementId"] == created["id"]
+        assert bill["issueDate"] is None
+        assert bill["items"][0]["firmFee"] is bill["items"][0]["govtFee"] is None
+        assert self.client.get(BILLS + "/summary").json()["billCount"] == 0
+        url = f"{BILLS}/{bill['id']}"
+        fees = {"firmFee": "125.50", "govtFee": "40"}
+        self.post(url + "/issue", fees, 403)
+        self.authenticate_as_admin()
+        self.post(url + "/payments", self.payment, 409)
+        self.post(url + "/void", {"reason": "Invalid"}, 409)
+        self.post(url + "/issue", {"firmFee": 10}, 400)
+        self.post(url + "/issue", {**fees, "govtFee": -1}, 400)
+        issued = self.post(url + "/issue", fees, 200)
+        assert issued["id"] == bill["id"] and issued["status"] == "UNPAID"
+        assert issued["balance"] == 165.50
+        self.post(url + "/issue", fees, 409)
+        assert (
+            Bill.objects.count() == 1
+            and self.client.get(BILLS + "/summary").json()["billCount"] == 1
+        )
+        self.post(url + "/payments", self.payment, 200)
+
+    def test_bill_line_failure_rolls_back_engagement_and_bill(self):
+        with patch.object(BillLine, "save", side_effect=IntegrityError("failed line")):
+            self.post(
+                ENGAGEMENTS, {"companyId": self.company.pk, "serviceId": self.service.pk}, 409
+            )
+        assert not Engagement.objects.exists() and not Bill.objects.exists()
+
+    def test_draft_preserves_known_fees_and_remains_issuable_after_catalogue_archive(self):
+        self.service.fee_type, self.service.firm_fee = "FIXED", Decimal("250")
+        self.service.govt_fee_type = "VARIES"
+        self.service.save()
+        created = self.post(
+            ENGAGEMENTS, {"companyId": self.company.pk, "serviceId": self.service.pk}, 201
+        )
+        bill = Bill.objects.get(engagement_id=created["id"])
+        assert bill.is_draft
+        line = bill.items.get()
+        assert line.firm_fee == Decimal("250") and line.govt_fee is None
+        self.service.status = "ARCHIVED"
+        self.service.save()
+        self.post(f"{BILLS}/{bill.pk}/issue", {"firmFee": "250", "govtFee": "23"}, 200)
+        assert self.client.get(BILLS + "/summary").json()["billed"] == 273
+
+    def test_fully_discounted_engagement_does_not_create_receivables(self):
+        self.service.fee_type, self.service.firm_fee = "FIXED", Decimal("150")
+        self.service.save()
+        self.client.put(
+            f"{DISCOUNTS}/{self.company.pk}", {**self.rule, "value": 100}, format="json"
+        )
+        created = self.post(
+            ENGAGEMENTS, {"companyId": self.company.pk, "serviceId": self.service.pk}, 201
+        )
+        bill = self.client.get(BILLS).json()["results"][0]
+        assert bill["engagementId"] == created["id"] and bill["status"] == "PAID"
+        assert bill["amounts"]["standingDiscount"] == 150 and bill["balance"] == 0
 
     def test_unpaid_and_voided_bills_protect_the_company(self):
         company_url = f"{INTERNAL}/crm/companies/{self.company.pk}"

@@ -1,6 +1,7 @@
 from decimal import Decimal
 from typing import Any
 
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import F, Q
@@ -9,7 +10,7 @@ from src.base.corporate import CorporateRecord, choices
 
 DISCOUNT_TYPES = choices("PERCENTAGE", "FIXED")
 PAYMENT_METHODS = choices("CASH", "BANK_TRANSFER", "CHEQUE", "DIGITAL_WALLET", "OTHER")
-STATUSES = ("UNPAID", "PARTIALLY_PAID", "PAID", "OVERDUE", "VOID")
+STATUSES = ("DRAFT", "UNPAID", "PARTIALLY_PAID", "PAID", "OVERDUE", "VOID")
 
 
 def amount(**kwargs) -> "models.DecimalField[Any, Decimal]":
@@ -37,6 +38,15 @@ class CompanyDiscount(CorporateRecord):
 
 
 class Bill(CorporateRecord):
+    is_draft = models.BooleanField(default=False)
+    engagement = models.OneToOneField(
+        "engagements.Engagement",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="bill",
+        editable=False,
+    )
     request_key = models.UUIDField(unique=True)
     request_hash = models.CharField(max_length=64)
     company = models.ForeignKey("crm.Company", on_delete=models.PROTECT)
@@ -69,12 +79,19 @@ class Bill(CorporateRecord):
 
     @property
     def balance(self) -> Decimal:
-        return Decimal(0) if self.void_reason else self.total - self.paid_amount
+        return Decimal(0) if self.is_draft or self.void_reason else self.total - self.paid_amount
 
     class Meta(CorporateRecord.Meta):
         constraints = (
             models.CheckConstraint(
-                condition=Q(total__gt=0, paid_amount__gte=0, paid_amount__lte=F("total")),
+                condition=(
+                    (Q(total__gt=0) | Q(engagement__isnull=False, total=0))
+                    & Q(paid_amount__gte=0, paid_amount__lte=F("total"))
+                    & (
+                        ~Q(is_draft=True)
+                        | Q(engagement__isnull=False, paid_amount=0, void_reason="")
+                    )
+                ),
                 name="billing_valid_balance",
             ),
             models.CheckConstraint(
@@ -94,12 +111,23 @@ class BillLine(CorporateRecord):
     description = models.CharField(max_length=250)
     category_name = models.CharField(max_length=255, blank=True)
     quantity = models.PositiveIntegerField()
-    firm_fee = amount()
-    govt_fee = amount()
+    firm_fee = amount(null=True, blank=True)
+    govt_fee = amount(null=True, blank=True)
 
     @property
-    def total(self) -> Decimal:
+    def total(self) -> Decimal | None:
+        if self.firm_fee is None or self.govt_fee is None:
+            return None
         return self.quantity * (self.firm_fee + self.govt_fee)
+
+    def clean(self):
+        super().clean()
+        if (
+            self.bill_id
+            and (self.firm_fee is None or self.govt_fee is None)
+            and not self.bill.is_draft
+        ):
+            raise ValidationError("An issued bill requires both fees.")
 
     class Meta(CorporateRecord.Meta):
         ordering = ("id",)

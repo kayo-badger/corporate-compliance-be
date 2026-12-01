@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 
 from src.base.corporate import CorporateRecord, choices, nonnegative
@@ -9,6 +9,8 @@ from src.crm.models import Company
 
 
 class Engagement(CorporateRecord):
+    request_key = models.UUIDField(null=True, blank=True, unique=True, editable=False)
+    request_hash = models.CharField(max_length=64, blank=True, editable=False)
     company = models.ForeignKey("crm.Company", on_delete=models.PROTECT, related_name="engagements")
     service = models.ForeignKey(
         "catalog.Service", on_delete=models.PROTECT, related_name="engagements"
@@ -81,3 +83,22 @@ class Engagement(CorporateRecord):
 
     def __str__(self):
         return f"{self.company_id}: {self.service_id} ({self.status})"
+
+    def save(self, *args, use_catalogue_fee=None, **kwargs):
+        if not self._state.adding:
+            return super().save(*args, **kwargs)
+        from src.billing.services import bill_new_engagement, get_company
+        from src.libs.corporate import lock_references
+
+        with transaction.atomic():
+            # Match billing's company-then-service lock order.
+            self.company = get_company(self.company_id, lock=True)
+            refs = {"service": self.service, "assigned_staff": self.assigned_staff}
+            lock_references(refs)
+            self.service = refs["service"]
+            self.assigned_staff = refs["assigned_staff"]
+            if use_catalogue_fee or (use_catalogue_fee is None and self.agreed_fee is None):
+                self.agreed_fee = self.service.firm_fee
+            self.currency = self.service.currency
+            super().save(*args, **kwargs)
+            bill_new_engagement(self)

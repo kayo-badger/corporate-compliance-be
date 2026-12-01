@@ -16,6 +16,11 @@ class EngagementReorderSerializer(serializers.Serializer):
 
 
 class EngagementSerializer(CorporateSerializer):
+    def create(self, validated_data):
+        engagement = Engagement(**validated_data)
+        engagement.save(use_catalogue_fee="agreed_fee" not in self.initial_data)
+        return engagement
+
     company_id = LiveRelatedField(source="company", queryset=Company.objects.all())
     company_name = serializers.CharField(source="company.registered_name", read_only=True)
     service_id = LiveRelatedField(source="service", queryset=Service.objects.all())
@@ -80,3 +85,10 @@ class EngagementSerializer(CorporateSerializer):
         elif "completed_at" not in attrs:
             attrs["completed_at"] = None
         return super().validate(attrs)
+
+
+class EngagementCreateSerializer(EngagementSerializer):
+    request_key = serializers.UUIDField(required=False, write_only=True)
+
+    class Meta(EngagementSerializer.Meta):
+        fields = (*EngagementSerializer.Meta.fields, "request_key")

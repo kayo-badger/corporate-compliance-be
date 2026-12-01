@@ -5,6 +5,9 @@ database. The frontend integration was exercised against a local tenant.
 
 ## Supported surface
 
+Billing tests cover engagement creation, replay, rollback after a line failure,
+draft pricing permissions, issue-time validation and exclusion from receivables.
+
 CRM (clients, companies, profile children, district lookup), catalogue, engagements,
 enquiries and interactions have native REST APIs. Tenant/account administration,
 editable organization settings, dynamic roles, the fixed permission catalogue
@@ -112,6 +115,7 @@ Re-run checks against a disposable PostgreSQL database when changing supported
 behavior. Keep the API guide, OpenAPI output, collection and tests in agreement.
 
 Account tests cover workspace-admin edits after sign-in, restricted staff directory reads, self-service profile edits and explicit organization grants and revocation.
+The account tests also check that login and the current profile agree on the join and sign-in timestamps.
 
 Catalogue tests check deletion of unused services and protection for services linked to archived engagements, approved enquiries or voided bills.
 
