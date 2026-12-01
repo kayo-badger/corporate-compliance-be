@@ -20,9 +20,13 @@ class EngagementSerializer(CorporateSerializer):
     assigned_staff_id = LiveRelatedField(
         source="assigned_staff", queryset=User.objects.all(), required=False, allow_null=True
     )
-    assigned_staff_name = serializers.CharField(
-        source="assigned_staff.full_name", default=None, read_only=True
-    )
+    assigned_staff_name = serializers.SerializerMethodField()
+
+    def get_assigned_staff_name(self, engagement: Engagement) -> str | None:
+        staff = engagement.assigned_staff
+        if staff is None:
+            return None
+        return staff.compose_full_name().strip() or staff.full_name.strip() or staff.username
 
     class Meta:
         model = Engagement

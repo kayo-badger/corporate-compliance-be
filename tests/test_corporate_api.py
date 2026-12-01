@@ -80,6 +80,54 @@ class CorporateAPITests(TenantAPITestCase):
         payload.update(overrides)
         return self.post(ENGAGEMENTS, payload)
 
+    def test_company_tax_numbers_are_exclusive_across_pan_and_vat(self):
+        url = f"{CRM}/companies"
+        number = "012345678"
+        record = {
+            "ownerId": self.contact.pk,
+            "companyType": "PRIVATE_LIMITED",
+            "registeredName": "Second company",
+        }
+        own = f"{url}/{self.company.pk}"
+        self.patch(own, {"pan": number, "vat": number})
+        self.patch(own, {"registeredName": "Renamed company"})
+        for field in ("pan", "vat"):
+            response = self.client.post(url, {**record, field: number}, format="json")
+            assert response.status_code == 400
+            assert field in response.data
+        other = self.post(url, record)
+        other_url = f"{url}/{other['id']}"
+        self.patch(own, {"vat": ""})
+        # Dropping one of two identical values still leaves the other reserved.
+        for path in (other_url, f"{other_url}/profile"):
+            response = self.client.patch(path, {"vat": number}, format="json")
+            assert response.status_code == 400
+            assert "vat" in response.data
+        self.patch(own, {"pan": ""})
+        self.patch(other_url, {"vat": number})
+        assert self.client.delete(other_url).status_code == 204
+        response = self.client.patch(own, {"pan": number}, format="json")
+        assert response.status_code == 400
+        assert "pan" in response.data
+
+    def test_company_database_rejects_tax_duplicates_across_columns_atomically(self):
+        self.company.pan = "012345678"
+        self.company.save()
+        other = Company.objects.create(
+            owner=self.contact,
+            registered_name="Other",
+            company_type="PRIVATE_LIMITED",
+            pan="987654321",
+            created_by=self.admin,
+        )
+        with self.assertRaises(IntegrityError) as error, transaction.atomic():
+            Company.objects.filter(pk=other.pk).update(pan="", vat=" 012345678 ")
+        assert error.exception.__cause__.diag.constraint_name == "crm_company_vat_taken"
+        other.refresh_from_db()
+        assert (other.pan, other.vat) == ("987654321", "")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Company.objects.filter(pk=self.company.pk).update(vat=other.pan)
+
     def test_clients_create_update_list_filter_and_audit(self):
         client = self.post(
             f"{CRM}/clients",
@@ -185,6 +233,21 @@ class CorporateAPITests(TenantAPITestCase):
         self.service.refresh_from_db()
         assert updated["name"] == self.service.name == "VAT and PAN Filing for NGOs (कर दर्ता)"
         assert self.service.description == "submit at the ward office"
+
+    def test_clients_list_returns_owner_name_parts_and_username(self):
+        self.patch(f"{CRM}/clients/{self.contact.pk}", {"relationshipOwnerId": self.admin.pk})
+        url = f"{CRM}/clients"
+        owner = self.client.get(url).json()["results"][0]["relationshipOwner"]
+        assert owner["username"] == self.admin.username
+        assert owner["fullName"] == ""
+        self.admin.first_name, self.admin.middle_name, self.admin.last_name = "Maya", "Devi", "Rai"
+        self.admin.save(update_fields=["first_name", "middle_name", "last_name"])
+        owner = self.client.get(url).json()["results"][0]["relationshipOwner"]
+        assert (owner["firstName"], owner["middleName"], owner["lastName"]) == (
+            "Maya",
+            "Devi",
+            "Rai",
+        )
 
     def test_staff_reference_must_be_active_and_setup_complete(self):
         user = self.make_user("inactive")
@@ -391,6 +454,17 @@ class CorporateAPITests(TenantAPITestCase):
         self.service.refresh_from_db()
         assert self.service.sort_order == 1
 
+    def test_engagement_board_displays_assigned_staff_even_without_a_stored_full_name(self):
+        staff = self.make_user("filing-officer")
+        engagement = self.engagement(assignedStaffId=staff.pk)
+        assert engagement["assigned_staff_name"] == staff.username
+        staff.first_name, staff.last_name = "Maya", "Rai"
+        staff.save(update_fields=["first_name", "last_name"])
+        row = self.client.get(ENGAGEMENTS).json()["results"][0]
+        assert (row["assignedStaffId"], row["assignedStaffName"]) == (staff.pk, "Maya Rai")
+        cleared = self.patch(f"{ENGAGEMENTS}{engagement['id']}", {"assignedStaffId": None})
+        assert cleared["assigned_staff_name"] is None
+
     def test_engagements_snapshot_fees_manage_completion_and_keep_history(self):
         record = self.engagement()
         assert record["agreed_fee"] == "1000.25"
@@ -416,8 +490,21 @@ class CorporateAPITests(TenantAPITestCase):
         assert self.client.delete(f"{CRM}/companies/{self.company.pk}").status_code == 409
         assert self.client.delete(f"{CATALOG}/services/{self.service.pk}").status_code == 409
         self.patch(f"{ENGAGEMENTS}{record['id']}", {"status": "COMPLETED"})
-        assert self.client.delete(f"{CRM}/companies/{self.company.pk}").status_code == 204
-        assert self.client.get(f"{ENGAGEMENTS}{record['id']}").status_code == 200
+        url = f"{CRM}/companies/{self.company.pk}"
+        assert self.client.delete(url).status_code == 409
+        self.patch(f"{ENGAGEMENTS}{record['id']}", {"status": "CANCELLED"})
+        assert self.client.delete(url).status_code == 409
+        assert self.client.delete(f"{ENGAGEMENTS}{record['id']}").status_code == 204
+        assert self.client.delete(url).status_code == 409
+        assert self.client.get(url).status_code == 200
+        self.company.is_archived = True
+        with self.assertRaises(ValidationError):
+            self.company.save()
+
+    def test_company_without_bills_or_engagements_can_be_archived(self):
+        url = f"{CRM}/companies/{self.company.pk}"
+        assert self.client.delete(url).status_code == 204
+        assert self.client.get(url).status_code == 404
 
     def test_invalid_engagement_completion_is_rejected(self):
         record = self.engagement(startDate="2999-01-01")
@@ -654,9 +741,10 @@ class CorporateAPITests(TenantAPITestCase):
             == 200
         )
 
-    def test_completed_engagement_cannot_reopen_after_company_archive(self):
+    def test_completed_engagement_cannot_reopen_on_legacy_archived_company(self):
         engagement = self.engagement(status="COMPLETED")
-        assert self.client.delete(f"{CRM}/companies/{self.company.pk}").status_code == 204
+        # Reproduce a company archived under the previous deletion policy.
+        Company.objects.filter(pk=self.company.pk).update(is_archived=True, is_active=False)
         result = self.client.patch(
             f"{ENGAGEMENTS}{engagement['id']}", {"status": "IN_PROGRESS"}, format="json"
         )

@@ -1,0 +1,25 @@
+$kind: http-request
+name: Reject another company's PAN as VAT
+order: 6100
+method: POST
+url: '{{baseUrl}}/crm/companies'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: |
+    {
+      "ownerId": "{{clientId}}",
+      "registeredName": "Duplicate tax number check",
+      "companyType": "PRIVATE_LIMITED",
+      "vat": "{{companyTaxNumber}}"
+    }
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |
+    pm.test("Reject duplicate VAT", () => {
+      pm.response.to.have.status(400);
+      pm.expect(pm.response.json()).to.have.property("vat");
+    });

@@ -72,10 +72,17 @@ stay lowercase. Use the intended mixed case for brands and surnames.
 Edits to other fields preserve existing names. Free text, identifiers,
 email addresses and the organization's legal name retain their supplied casing.
 
+## Workspace account administration
+
+Tenant superusers and members of the active, system-managed Workspace Admin role manage users, custom roles and permission assignments. An administrator can update staff identity details and roles after first sign-in. The password recovery flow handles signed-in accounts. Tenant superuser accounts can only be managed by a tenant superuser.
+
+Staff edit their own names and phone numbers through `PATCH /user-mod/account/me`. For assignment controls, `view_user` grants read access to `/user-mod/staff-directory` and `/user-mod/staff-directory/{id}`, which return active, setup-complete staff contact details. Account and role management endpoints require administrator access. Staff may edit the organization profile when an administrator assigns a custom role granting `update_organization_details`.
+
 ## Clients and companies
 
 - `/crm/clients`: required fullName and phone; optional citizenshipNo, email,
   districtId, address, status (ACTIVE default, PROSPECT, DORMANT), relationshipOwnerId.
+  An assigned `relationshipOwner` includes `username`, `firstName`, `middleName`, `lastName`, `fullName`, `id` and `email`. The Clients list uses the name or, when absent, the username.
   Filters: status, districtId, relationshipOwnerId. Search name/phone/email/address.
 - `/crm/companies`: required ownerId, registeredName, companyType. Types:
   PRIVATE_LIMITED, SOLE_PROPRIETORSHIP, PARTNERSHIP, COOPERATIVE, NGO.
@@ -85,6 +92,7 @@ email addresses and the organization's legal name retain their supplied casing.
   companyStatus (ACTIVE default, INACTIVE), lastFyAudited, lastAnnualReturnFiled,
   paidUpCapital, currency (NPR default), turnoverBand, employeeBand,
   socialSecurityRegistered, facebookPageUrl, logoUrl and brandColors.
+  PAN and VAT are optional. A nonblank number belongs to one company per tenant, including archived companies. Both fields on that company may hold the same number. Creates and updates that reuse another company’s number return HTTP 400 on the conflicting field.
   Filters: ownerId, companyType, companyStatus; search registered name/registration/PAN/VAT/owner.
 - GET `/crm/companies/{id}/profile`: full company plus live locations, licences,
   stakeholders and notes. Each related section is omitted without its resource's
@@ -149,6 +157,7 @@ Collection `/engagements/` (final slash); individual records `/engagements/{id}`
 (no final slash). Required companyId and serviceId; optional assignedStaffId,
 agreedFee, status, priority, startDate and completedAt. Filters companyId,
 serviceId, assignedStaffId, status and priority. Search company/service/staff name.
+Responses include `assignedStaffName` with the staff member’s name, falling back to their username. Unassigned engagements return null.
 
 Status: PENDING default, IN_PROGRESS, COMPLETED, CANCELLED. Priority: LOW default,
 MEDIUM, HIGH. agreedFee snapshots the service firm fee when omitted; explicit
@@ -230,9 +239,10 @@ Workspaces without organization details print their tenant name.
 
 DELETE never physically deletes business history. Archived records disappear
 from list/detail APIs and cannot be newly assigned. Existing references retain
-historical readability. Client deletion is blocked by live companies; company
-and service deletion by open engagements; service deletion also by unresolved
-enquiries; category deletion by live services. These guards return 409.
+historical readability. Live companies block client deletion. Any linked bill or engagement blocks company
+archival, including paid or voided bills and completed, cancelled or archived
+engagements. Open engagements and unresolved enquiries block service deletion.
+Live services block category deletion. These guards return 409.
 Soft-deleting a company does not cascade-delete its profile history.
 
 Every mutation records its actor and simple-history snapshot. The audit registry
@@ -244,7 +254,7 @@ deletion disabled. Admin/model code must still preserve lifecycle invariants.
 
 The local Postman collection creates a client/company/category/service,
 engagement, enquiry, interaction and company profile children, verifies listing,
-fees, profile data, validation and archive guards, then soft archives its records.
+fees, profile data, validation and archive guards, then verifies that the billed company and its owner remain accessible.
 It requires an administrative account and writes data; target a disposable tenant.
 Pass baseUrl, tenantHost, username and password at runtime; do not commit tokens
 or real passwords. Login captures a temporary token for the collection run.

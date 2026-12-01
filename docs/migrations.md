@@ -11,6 +11,8 @@ ID sequence if needed. The original 77 districts were seeded with explicit IDs.
 Apply this migration with `python manage.py migrate_schemas --tenant` so new
 districts can receive an available ID. It does not modify any district rows.
 
+CRM migration `0005_company_tax_identifiers` indexes existing PAN and VAT values by company in each tenant. If a number belongs to multiple companies, the migration stops and lists the tenant and conflicting company IDs. Review those records with the data owner, correct the source fields, and rerun `python manage.py migrate_schemas --tenant`. The migration does not rewrite company records.
+
 Core migration `0001_initial` adds a singleton organization profile and its
 history; `0002_organization_permissions` seeds view/add/update organization
 capabilities under Core Setup. User migration `0003` adds case-insensitive role

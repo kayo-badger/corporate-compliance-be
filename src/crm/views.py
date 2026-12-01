@@ -1,4 +1,4 @@
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Prefetch
 from rest_framework import serializers
 from rest_framework.decorators import action
@@ -66,6 +66,16 @@ class CompanyViewSet(CorporateViewSet):
     search_fields = ("registered_name", "registration_no", "pan", "vat", "owner__full_name")
     ordering_fields = ("id", "registered_name", "created_at", "updated_at")
 
+    def handle_exception(self, exc):
+        if isinstance(exc, IntegrityError):
+            diagnostic = getattr(exc.__cause__, "diag", None)
+            field = {"crm_company_pan_taken": "pan", "crm_company_vat_taken": "vat"}.get(
+                getattr(diagnostic, "constraint_name", None)
+            )
+            if field:
+                exc = serializers.ValidationError({field: [Company.tax_number_conflict]})
+        return super().handle_exception(exc)
+
     def get_serializer_class(self):
         if self.action == "list":
             return CompanyListSerializer
@@ -107,10 +117,9 @@ class CompanyViewSet(CorporateViewSet):
         return queryset
 
     def check_archive(self, instance):
-        if instance.engagements.filter(
-            is_archived=False, status__in=["PENDING", "IN_PROGRESS"]
-        ).exists():
-            raise Conflict("Complete or cancel open engagements before archiving this company.")
+        reason = instance.archive_block_reason()
+        if reason:
+            raise Conflict(reason)
 
     @action(detail=True, methods=["get", "patch"])
     @transaction.atomic

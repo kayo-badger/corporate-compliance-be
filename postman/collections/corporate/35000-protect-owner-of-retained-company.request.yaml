@@ -1,5 +1,5 @@
 $kind: http-request
-name: Delete client
+name: Protect owner of retained company
 order: 35000
 method: DELETE
 url: '{{baseUrl}}/crm/clients/{{clientId}}'
@@ -9,4 +9,4 @@ headers:
 scripts:
 - type: afterResponse
   language: text/javascript
-  code: pm.test("HTTP 204", () => pm.response.to.have.status(204));
+  code: pm.test("HTTP 409", () => pm.response.to.have.status(409));

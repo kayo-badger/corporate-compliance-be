@@ -13,6 +13,8 @@ scripts:
 
     const all = pm.response.json().flatMap(group => group.permissions);
 
+    pm.test("Account administration is reserved", () => pm.expect(all.map(p => p.codename)).not.to.include("edit_user"));
+
     for (const [code, key] of [["view_client","viewClientId"],["add_client","addClientId"]]) { const item
     = all.find(p => p.codename === code); pm.test("Catalogue includes " + code, () => pm.expect(item).to.be.an("object"));
     if (item) pm.collectionVariables.set(key, item.id); }'

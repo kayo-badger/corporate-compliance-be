@@ -109,10 +109,17 @@ class CoreAndRoleAPITests(TenantAPITestCase):
     def test_organization_permissions_and_unsupported_methods(self):
         self.create_organization()
         user = self.make_user("organization-reader")
-        self.grant(user, "view_organization_details")
+        role = self.grant(user, "view_organization_details")
         self.authenticate(user.username)
         assert self.client.get(ORG).status_code == 200
         assert self.client.post(ORG, {"name": "Denied"}, format="json").status_code == 403
+        assert self.client.patch(ORG, {"name": "Denied"}, format="json").status_code == 403
+        edit = Permission.objects.get(codename="update_organization_details")
+        UserRole.objects.get(codename="SYSTEM-USER").permissions.add(edit)
+        assert self.client.patch(ORG, {"name": "Denied"}, format="json").status_code == 403
+        role.permissions.add(edit)
+        assert self.client.patch(ORG, {"name": "Updated"}, format="json").status_code == 200
+        role.permissions.remove(edit)
         assert self.client.patch(ORG, {"name": "Denied"}, format="json").status_code == 403
         self.authenticate_as_admin()
         assert self.client.delete(ORG).status_code == 405
@@ -336,25 +343,56 @@ class CoreAndRoleAPITests(TenantAPITestCase):
         assert role.is_archived and not role.is_active
         assert role.history.first().history_user_id == self.admin.pk
 
-    def test_role_management_capabilities_and_delegated_permission_limits(self):
-        user = self.make_user("role-manager")
-        self.grant(user, "view_user_role", "add_user_role", "edit_user_role", "view_client")
-        self.authenticate(user.username)
-        assert self.client.get(PERMISSIONS).status_code == 200
-        own = Permission.objects.get(codename="view_client")
-        role_id = self.create_role(permissionIds=[own.pk]).data["id"]
-        privileged = Permission.objects.get(codename="delete_user")
-        response = self.client.patch(
-            f"{ROLES}/{role_id}", {"permissionIds": [privileged.pk]}, format="json"
+    def test_custom_roles_cannot_delegate_user_management(self):
+        staff = self.make_user("role-manager")
+        self.grant(
+            staff,
+            "view_user",
+            "edit_user",
+            "view_user_role",
+            "add_user_role",
+            "edit_user_role",
+            "delete_user",
         )
-        assert response.status_code == 400
-        assert UserRole.objects.get(pk=role_id).permissions.get() == own
-        assert self.client.delete(f"{ROLES}/{role_id}").status_code == 403
-        plain = self.make_user("plain-staff", "STAFF")
-        self.authenticate(plain.username)
+        target = self.make_user("other-user")
+        login = self.authenticate(staff.username)
+        assert "view_user_role" not in login["permissions"]
+        base = f"{INTERNAL}/user-mod"
+        for url in (ROLES, PERMISSIONS, f"{base}/users", f"{base}/users/{target.pk}"):
+            assert self.client.get(url).status_code == 403
+        assert (
+            self.client.patch(
+                f"{base}/users/{target.pk}", {"firstName": "Changed"}, format="json"
+            ).status_code
+            == 403
+        )
+        assert self.client.delete(f"{base}/users/{target.pk}").status_code == 403
         assert self.client.post(ROLES, {"name": "Denied"}, format="json").status_code == 403
         assert (
-            self.client.patch(f"{ROLES}/{role_id}", {"name": "Denied"}, format="json").status_code
+            self.client.patch(
+                f"{base}/account/me", {"roles": [], "id": target.pk}, format="json"
+            ).status_code
+            == 400
+        )
+        assert (
+            self.client.patch(
+                f"{base}/account/me", {"firstName": "My name"}, format="json"
+            ).status_code
+            == 200
+        )
+        contact = self.client.get(f"{base}/staff-directory/{target.pk}").json()
+        assert contact["username"] == target.username
+        assert set(contact) == {
+            "id",
+            "username",
+            "email",
+            "firstName",
+            "middleName",
+            "lastName",
+            "fullName",
+        }
+        assert (
+            self.client.patch(f"{base}/staff-directory/{target.pk}", {}, format="json").status_code
             == 403
         )
 

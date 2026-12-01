@@ -27,6 +27,17 @@ class StaffBriefSerializer(serializers.ModelSerializer):
         fields = ("id", "full_name", "email")
 
 
+class RelationshipOwnerSerializer(StaffBriefSerializer):
+    class Meta(StaffBriefSerializer.Meta):
+        fields = (
+            *StaffBriefSerializer.Meta.fields,
+            "username",
+            "first_name",
+            "middle_name",
+            "last_name",
+        )
+
+
 class ClientBriefSerializer(serializers.ModelSerializer):
     class Meta:
         model = Client
@@ -41,7 +52,7 @@ class ClientSerializer(CorporateSerializer):
     relationship_owner_id = LiveRelatedField(
         source="relationship_owner", queryset=User.objects.all(), required=False, allow_null=True
     )
-    relationship_owner = StaffBriefSerializer(read_only=True)
+    relationship_owner = RelationshipOwnerSerializer(read_only=True)
 
     class Meta:
         model = Client

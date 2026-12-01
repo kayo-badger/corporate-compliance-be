@@ -12,7 +12,7 @@ from src.libs.corporate import AUDIT_FIELDS, CorporateSerializer
 # Project Imports
 from src.libs.get_context import get_user_by_context
 from src.libs.permissions import get_permissions_for_user, is_student_account
-from src.user.constants import SYSTEM_USER_ROLE
+from src.user.constants import ADMIN_ONLY_PERMISSIONS, SYSTEM_USER_ROLE
 from src.user.models import Permission, PermissionCategory, User, UserRole
 
 
@@ -246,11 +246,20 @@ class CurrentUserPatchSerializer(UserNameValidationMixin, serializers.ModelSeria
             "photo",
         )
 
+    def validate(self, attrs):
+        unsupported = set(self.initial_data) - self.fields.keys()
+        if unsupported:
+            raise serializers.ValidationError(
+                dict.fromkeys(unsupported, "This profile field cannot be edited.")
+            )
+        return super().validate(attrs)
+
     def update(self, instance, validated_data):
         for field, value in validated_data.items():
             setattr(instance, field, value)
 
-        instance.full_name = instance.compose_full_name()
+        if validated_data.keys() & {"first_name", "middle_name", "last_name"}:
+            instance.full_name = instance.compose_full_name()
         instance.save()
         return instance
 
@@ -260,6 +269,12 @@ class CurrentUserPatchSerializer(UserNameValidationMixin, serializers.ModelSeria
 
 # User management
 # ------------------------------------------------------------------------------------
+
+
+class StaffDirectorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ("id", "username", "first_name", "middle_name", "last_name", "full_name", "email")
 
 
 class UserListSerializer(serializers.ModelSerializer):
@@ -379,7 +394,9 @@ class UserCreateSerializer(UserNameValidationMixin, serializers.ModelSerializer)
 
 
 class UserPatchSerializer(UserNameValidationMixin, serializers.ModelSerializer):
-    password = serializers.CharField(write_only=True, required=False, allow_blank=False, trim_whitespace=False)
+    password = serializers.CharField(
+        write_only=True, required=False, allow_blank=False, trim_whitespace=False
+    )
     roles = serializers.PrimaryKeyRelatedField(
         queryset=UserRole.objects.filter(
             is_active=True,
@@ -446,18 +463,13 @@ class UserPatchSerializer(UserNameValidationMixin, serializers.ModelSerializer):
                 {"is_active": "You cannot change your own account status."}
             )
 
-        # Roles describe current responsibility and remain administratively
-        # editable throughout the account lifecycle. Identity and credential
-        # fields become immutable after the first successful sign-in.
-        locked_fields = set(attrs) - {"is_active", "roles"}
-        if instance.last_login is not None and locked_fields:
-            message = "This field cannot be changed after the account's first sign-in."
-            raise serializers.ValidationError(dict.fromkeys(locked_fields, message))
+        if instance.last_login is not None and "password" in attrs:
+            raise serializers.ValidationError(
+                {"password": "Use the password recovery flow for this account."}
+            )
 
     @transaction.atomic
     def update(self, instance, validated_data):
-        # Lock and re-check so a simultaneous first login cannot slip between
-        # validation and persistence.
         instance = User.objects.select_for_update().get(pk=instance.pk)
         self._validate_account_change(instance, validated_data)
 
@@ -469,7 +481,8 @@ class UserPatchSerializer(UserNameValidationMixin, serializers.ModelSerializer):
         for field, value in validated_data.items():
             setattr(instance, field, value)
 
-        instance.full_name = instance.compose_full_name()
+        if validated_data.keys() & {"first_name", "middle_name", "last_name"}:
+            instance.full_name = instance.compose_full_name()
         if password is not None:
             instance.set_temporary_password(password)
         instance.save()
@@ -510,6 +523,14 @@ class UserRoleListSerializer(serializers.ModelSerializer):
             "permissions",
         )
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if not instance.is_system_managed:
+            data["permissions"] = [
+                p for p in data["permissions"] if p["codename"] not in ADMIN_ONLY_PERMISSIONS
+            ]
+        return data
+
 
 class UserRoleWriteSerializer(CorporateSerializer):
     """Custom roles choose capabilities from the fixed permission catalogue."""
@@ -525,7 +546,7 @@ class UserRoleWriteSerializer(CorporateSerializer):
             is_active=True,
             permission_category__is_active=True,
             permission_category__main_module__is_active=True,
-        ),
+        ).exclude(codename__in=ADMIN_ONLY_PERMISSIONS),
     )
 
     class Meta:
@@ -591,5 +612,9 @@ class PermissionCategorySerializer(serializers.ModelSerializer):
         fields = ("id", "name", "codename", "permissions")
 
     def get_permissions(self, obj) -> list[dict]:
-        active = [item for item in obj.permissions.all() if item.is_active]
+        active = [
+            item
+            for item in obj.permissions.all()
+            if item.is_active and item.codename not in ADMIN_ONLY_PERMISSIONS
+        ]
         return list(PermissionBriefSerializer(active, many=True).data)

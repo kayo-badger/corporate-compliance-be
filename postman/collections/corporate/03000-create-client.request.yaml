@@ -8,7 +8,7 @@ headers:
   Content-Type: application/json
 body:
   type: json
-  content: "{\n  \"fullName\": \"QA {{runId}}\",\n  \"phone\": \"9800000000\",\n  \"email\": \"qa@example.test\"\
+  content: "{\n  \"fullName\": \"QA {{runId}}\",\n  \"relationshipOwnerId\": \"{{staffId}}\",\n  \"phone\": \"9800000000\",\n  \"email\": \"qa@example.test\"\
     \n}"
 scripts:
 - type: afterResponse

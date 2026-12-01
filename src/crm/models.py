@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models.functions import Lower
@@ -59,6 +60,7 @@ class Client(CorporateRecord):
 
 
 class Company(CorporateRecord):
+    tax_number_conflict = "Another company already uses this number as its PAN or VAT."
     business_name_fields = ("registered_name",)
     personal_name_fields = ("contact_person",)
 
@@ -137,8 +139,49 @@ class Company(CorporateRecord):
         )
         indexes = (models.Index(fields=["registered_name"]),)
 
+    def archive_block_reason(self):
+        if self.bill_set.exists():
+            return "This company has linked bills and cannot be archived."
+        if self.engagements.exists():
+            return "This company has linked engagements and cannot be archived."
+        return None
+
+    def clean(self):
+        super().clean()
+        numbers = {
+            field: value.strip().lower()
+            for field in ("pan", "vat")
+            if (value := getattr(self, field)) and value.strip()
+        }
+        if numbers:
+            taken = set(
+                CompanyTaxIdentifier.objects.filter(number__in=numbers.values())
+                .exclude(company_id=self.pk)
+                .values_list("number", flat=True)
+            )
+            errors = {
+                field: self.tax_number_conflict for field, key in numbers.items() if key in taken
+            }
+            if errors:
+                raise ValidationError(errors)
+        if (
+            self.is_archived
+            and self.pk
+            and Company.objects.filter(pk=self.pk, is_archived=False).exists()
+        ):
+            reason = self.archive_block_reason()
+            if reason:
+                raise ValidationError({"is_archived": reason})
+
     def __str__(self):
         return self.registered_name
+
+
+class CompanyTaxIdentifier(models.Model):
+    """Tenant-local PAN/VAT ownership, maintained by the company table trigger."""
+
+    number = models.CharField(max_length=30, primary_key=True)
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="+")
 
 
 class CompanyLocation(CorporateRecord):

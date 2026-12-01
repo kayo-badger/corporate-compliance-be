@@ -13,6 +13,7 @@ from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from control_plane.forms import TenantUserForm
 from control_plane.serializers import TenantUserCreateSerializer, TenantUserPatchSerializer
+from control_plane.tenant_users import set_workspace_admin
 from src.user.models import User, UserForgetPasswordRequest, UserRole
 from tests.base import INTERNAL, TenantAPITestCase
 
@@ -521,10 +522,12 @@ class PermissionGatingTests(UserAPITestCase):
             "STAFF",
         }
 
-    def test_identity_is_locked_but_roles_remain_editable_after_first_sign_in(self):
+    def test_workspace_admin_can_edit_identity_and_roles_after_first_sign_in(self):
         user = self.make_user("existingstaff", "STAFF")
         self.login(user.username)
-        self.authenticate_as_admin()
+        manager = self.make_user("workspace-manager")
+        set_workspace_admin(manager, True, None)
+        self.authenticate(manager.username)
         head = UserRole.objects.get(codename="SUPERVISOR")
 
         identity_response = self.client.patch(
@@ -538,11 +541,10 @@ class PermissionGatingTests(UserAPITestCase):
             format="json",
         )
 
-        assert identity_response.status_code == status.HTTP_400_BAD_REQUEST
-        assert "first_name" in identity_response.data
+        assert identity_response.status_code == status.HTTP_200_OK, identity_response.data
         assert role_response.status_code == status.HTTP_200_OK, role_response.data
         user.refresh_from_db()
-        assert user.first_name != "Changed"
+        assert user.first_name == "Changed"
         assert set(user.roles.values_list("codename", flat=True)) == {
             "SYSTEM-USER",
             "SUPERVISOR",

@@ -8,6 +8,7 @@ from src.user.views import (
     PasswordResetRequestView,
     PasswordResetVerifyView,
     PermissionListView,
+    StaffDirectoryViewSet,
     UserLoginView,
     UserLogoutView,
     UserRoleViewSet,
@@ -16,6 +17,7 @@ from src.user.views import (
 )
 
 router = DefaultRouter(trailing_slash=False)
+router.register("staff-directory", StaffDirectoryViewSet, basename="staff-directory")
 router.register("users", UserViewSet, basename="user")
 router.register("roles", UserRoleViewSet, basename="user-role")
 

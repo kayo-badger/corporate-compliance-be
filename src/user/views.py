@@ -10,7 +10,7 @@ from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework.viewsets import ModelViewSet
+from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.views import TokenRefreshView
 
@@ -19,8 +19,7 @@ from src.base.schemas import MessageResponseSerializer
 from src.libs.corporate import Conflict, CorporateViewSet
 from src.libs.corporate_filters import CorporateFilterBackend
 from src.libs.get_context import get_user_by_request
-from src.libs.permissions import is_student_account
-from src.user.constants import WORKSPACE_ADMIN_ROLE
+from src.libs.permissions import is_staff_account, is_student_account
 from src.user.models import PermissionCategory, User, UserRole
 from src.user.password_reset import (
     GENERIC_REQUEST_MESSAGE,
@@ -31,7 +30,7 @@ from src.user.password_reset import (
     send_password_reset_code,
     verify_password_reset_code,
 )
-from src.user.permissions import UserPermission, UserRolePermission
+from src.user.permissions import StaffDirectoryPermission, WorkspaceAdminPermission
 
 from .filters import UserRoleFilter
 from .serializers import (
@@ -41,6 +40,7 @@ from .serializers import (
     PasswordResetRequestSerializer,
     PasswordResetVerifySerializer,
     PermissionCategorySerializer,
+    StaffDirectorySerializer,
     UserCreateSerializer,
     UserListSerializer,
     UserLoginSerializer,
@@ -199,9 +199,10 @@ class CurrentUserView(generics.GenericAPIView):
 
     @transaction.atomic
     def patch(self, request):
-        if is_student_account(request.user):
-            raise PermissionDenied("Student accounts cannot access corporate workspaces.")
-        serializer = self.get_serializer(self.get_object(), data=request.data, partial=True)
+        if not is_staff_account(request.user):
+            raise PermissionDenied()
+        user = User.objects.select_for_update().get(pk=request.user.pk)
+        serializer = self.get_serializer(user, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data)
@@ -214,7 +215,7 @@ class CurrentUserView(generics.GenericAPIView):
 class UserViewSet(ModelViewSet):
     """CRUD for the people who can sign in to this workspace."""
 
-    permission_classes = (UserPermission,)
+    permission_classes = (WorkspaceAdminPermission,)
     queryset = (
         User.objects.filter(is_archived=False)
         .exclude(roles__codename="STUDENT")
@@ -243,14 +244,12 @@ class UserViewSet(ModelViewSet):
 
     def check_object_permissions(self, request, obj):
         super().check_object_permissions(request, obj)
-        if self.action not in {"partial_update", "destroy"} or request.user.is_superuser:
-            return
-        admin_role = {"codename": WORKSPACE_ADMIN_ROLE, "is_system_managed": True}
         if (
-            obj.roles.filter(**admin_role).exists()
-            and not request.user.roles.filter(**admin_role).exists()
+            self.action in {"partial_update", "destroy"}
+            and obj.is_superuser
+            and not request.user.is_superuser
         ):
-            raise PermissionDenied("Only a workspace administrator may manage this account.")
+            raise PermissionDenied("Only a tenant superuser may manage a superuser account.")
 
     def get_serializer_class(self):
         if self.request.method == "POST":
@@ -301,6 +300,21 @@ class UserViewSet(ModelViewSet):
         return Response({"message": "User archived successfully."})
 
 
+class StaffDirectoryViewSet(ReadOnlyModelViewSet):
+    """Minimal tenant-local contact directory for staff assignment controls."""
+
+    permission_classes = (StaffDirectoryPermission,)
+    serializer_class = StaffDirectorySerializer
+    queryset = (
+        User.objects.filter(is_active=True, is_archived=False, must_change_password=False)
+        .exclude(roles__codename="STUDENT")
+        .order_by("first_name", "id")
+    )
+    filter_backends = (SearchFilter, OrderingFilter)
+    search_fields = ("first_name", "middle_name", "last_name", "full_name", "username", "email")
+    ordering_fields = ("id", "first_name", "full_name", "username")
+
+
 class UserRoleViewSet(CorporateViewSet):
     """
     Roles and the permissions attached to them.
@@ -310,7 +324,7 @@ class UserRoleViewSet(CorporateViewSet):
     the system attaches rather than a person choosing.
     """
 
-    permission_classes = (UserRolePermission,)
+    permission_classes = (WorkspaceAdminPermission,)
     queryset = (
         UserRole.objects.filter(is_archived=False).prefetch_related("permissions").order_by("name")
     )
@@ -351,7 +365,7 @@ class UserRoleViewSet(CorporateViewSet):
 class PermissionListView(generics.ListAPIView):
     """Every permission, grouped by category, for building a role screen."""
 
-    permission_classes = (UserRolePermission,)
+    permission_classes = (WorkspaceAdminPermission,)
     serializer_class = PermissionCategorySerializer
     pagination_class = None
 

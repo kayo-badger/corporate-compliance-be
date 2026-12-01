@@ -41,7 +41,7 @@ are returned and cannot be supplied by callers. Unknown fields are rejected.
 ```
 
 Permissions are `view_organization_details`, `add_organization_details`, and
-`update_organization_details` respectively. Tenant superusers have access.
+`update_organization_details` respectively. Workspace admins and tenant superusers have access. To let another staff member edit the profile in the website, assign a custom role with both view and update permissions.
 Only one row per tenant is allowed by database constraints; setup/edits are
 transactional. Actor-attributed snapshots and the audit slug `organization-details`
 are available through `/audit-mod/trail?resource=organization-details`.
@@ -69,11 +69,9 @@ permissions regardless of role membership. For restricted access, leave both
 administrator options off and assign the desired custom roles.
 
 Permission **definitions** remain fixed in fixtures/data migrations. Role names,
-codes and selected permission memberships are dynamic. The only seeded role is
-the protected internal SYSTEM-USER; custom roles need no fixtures or deployment.
+codes and selected permission memberships are dynamic. The protected System User role marks an internal account. Custom roles can be created in User Management.
 
-- GET `/user-mod/permissions`: fixed, active permissions grouped by category,
-  each with an ID, name and codename. Needs `view_user_role`; no write API exists.
+- GET `/user-mod/permissions`: active permissions available for custom roles, grouped by category with an ID, name and codename.
 - GET `/user-mod/roles`: paginated list of all nonarchived roles, including
   inactive ones. Supports `search`, `ordering`, `isActive`, `fromDate`, `toDate`.
   `?assignable=true&limit=0` returns active custom roles for the user picker.
@@ -83,10 +81,7 @@ the protected internal SYSTEM-USER; custom roles need no fixtures or deployment.
 - DELETE `/user-mod/roles/{id}`: soft archive (204); 409 while assigned to any
   nonarchived user. Reassign its users first. Historical memberships are retained.
 
-Authorization: GET needs `view_user_role`, POST `add_user_role`, PATCH
-`edit_user_role`, and DELETE `delete_user_role`. Tenant superusers can administer
-custom roles. Other role administrators can grant only permissions they currently
-hold themselves; grant `view_user_role` as well to browse the role/permission screen.
+Workspace administrators and tenant superusers manage accounts, roles and permission assignments. Staff with `view_user` can use the read-only staff directory for assignment controls. Signed-in staff edit their own profile from the account menu.
 
 Create a role using IDs from the permission catalogue:
 

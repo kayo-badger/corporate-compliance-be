@@ -26,6 +26,14 @@ also checks expiry of a code and its verified reset session.
 Role provisioning tests cover assigning each starter role, allowed and denied API
 requests, and rerunning the loader after customization, archival or a name collision.
 
+Engagement tests cover the assigned staff display name, username fallback and clearing an assignment.
+
+The client list API test checks that assigned staff can be identified by username when their name is blank, and that all name parts reach the list.
+
+Company tax identifier tests cover PAN/VAT collisions on create and edit, matching values on the same company, blank fields, archived owners and database enforcement on bulk updates.
+
+Company archive tests cover companies with bills or engagements, including historical records, and successful archival of an unlinked company.
+
 ## Checks completed
 
 Tenant API regression tests cover name casing on creation and rename, audit
@@ -75,7 +83,7 @@ database constraints, primary-location switching, soft archive guards and actors
 Organization/role coverage additionally verifies singleton constraints, explicit
 initialization, partial edits, internal-role protection, fixed catalogue selection,
 permission replacement/clearing, deactivation effects on existing JWT sessions,
-assignment availability, delegated permission grants, tenant boundaries and M2M history.
+assignment availability, administrator-only permission grants, tenant boundaries and M2M history.
 Default catalogue tests exercise the real schema/account signals, first-account
 rollback on seed failure, remapped fixture IDs, actor attribution, supplied fee
 mapping, renamed/edited/archived records, atomic rollback, explicit retries,
@@ -100,3 +108,5 @@ camelCase JSON. It is reusable from the checked-in collection; see the API guide
 
 Re-run checks against a disposable PostgreSQL database when changing supported
 behavior. Keep the API guide, OpenAPI output, collection and tests in agreement.
+
+Account tests cover workspace-admin edits after sign-in, restricted staff directory reads, self-service profile edits and explicit organization grants and revocation.

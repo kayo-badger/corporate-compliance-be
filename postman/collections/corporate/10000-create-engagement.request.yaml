@@ -8,12 +8,14 @@ headers:
   Content-Type: application/json
 body:
   type: json
-  content: "{\n  \"companyId\": \"{{companyId}}\",\n  \"serviceId\": \"{{serviceId}}\"\n}"
+  content: "{\n  \"companyId\": \"{{companyId}}\",\n  \"assignedStaffId\": \"{{staffId}}\",\n  \"serviceId\": \"{{serviceId}}\"\n}"
 scripts:
 - type: afterResponse
   language: text/javascript
   code: 'pm.test("HTTP 201", () => pm.response.to.have.status(201));
 
     if (pm.response.code === 201) pm.collectionVariables.set("engagementId", pm.response.json().id);
+
+    pm.test("Assignee displayed", () => pm.expect(pm.response.json().assignedStaffName).to.be.a("string").and.not.empty);
 
     pm.test("Fee snapshot preserved", () => pm.expect(pm.response.json().agreedFee).to.equal("1250.50"));'

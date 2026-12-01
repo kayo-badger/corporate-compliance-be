@@ -111,6 +111,7 @@ class BillingTests(TenantAPITestCase):
         self.post(
             url + "/payments", {**self.payment, "requestKey": str(uuid4()), "amount": 214.70}, 200
         )
+        assert self.client.delete(f"{INTERNAL}/crm/companies/{self.company.pk}").status_code == 409
         org.name = "Renamed issuer"
         org.save()
         current = self.client.get(url).json()
@@ -121,6 +122,14 @@ class BillingTests(TenantAPITestCase):
         totals = self.client.get(BILLS + "/summary").json()
         assert totals["collected"] == totals["billed"] == 234.70
         assert totals["unpaidCount"] == totals["overdueAmount"] == totals["outstanding"] == 0
+
+    def test_unpaid_and_voided_bills_protect_the_company(self):
+        company_url = f"{INTERNAL}/crm/companies/{self.company.pk}"
+        bill = self.post(BILLS, self.draft, 201)
+        self.assertEqual(self.client.delete(company_url).status_code, 409)
+        self.post(f"{BILLS}/{bill['id']}/void", {"reason": "Correction"}, 200)
+        self.assertEqual(self.client.delete(company_url).status_code, 409)
+        self.assertEqual(self.client.get(company_url).status_code, 200)
 
     def test_validation_void_and_constraints(self):
         for change in [

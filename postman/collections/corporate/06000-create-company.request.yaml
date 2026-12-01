@@ -9,8 +9,11 @@ headers:
 body:
   type: json
   content: "{\n  \"ownerId\": \"{{clientId}}\",\n  \"registeredName\": \"QA Company {{runId}}\",\n  \"\
-    registrationNo\": \"QA-{{runId}}\",\n  \"companyType\": \"PRIVATE_LIMITED\"\n}"
+    registrationNo\": \"QA-{{runId}}\",\n  \"pan\": \"{{companyTaxNumber}}\",\n  \"companyType\": \"PRIVATE_LIMITED\"\n}"
 scripts:
+- type: beforeRequest
+  language: text/javascript
+  code: pm.collectionVariables.set("companyTaxNumber", String(pm.collectionVariables.get("runId")).slice(-9));
 - type: afterResponse
   language: text/javascript
   code: 'pm.test("HTTP 201", () => pm.response.to.have.status(201));

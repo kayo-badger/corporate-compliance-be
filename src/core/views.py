@@ -88,7 +88,7 @@ class DashboardSummaryView(generics.GenericAPIView):
             ("log_interaction", "total_interactions", Interaction),
             ("user", "total_users", User),
         ):
-            if can_view(resource):
+            if can_view(resource) and (model is not User or "view_user_role" in permissions):
                 records = model.objects.filter(is_archived=False)
                 if model is User:
                     records = records.exclude(roles__codename="STUDENT")

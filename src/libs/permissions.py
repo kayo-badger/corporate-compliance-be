@@ -1,7 +1,9 @@
 from typing import Any, ClassVar, TypeGuard
 
+from django.db.models import Q
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 
+from src.user.constants import ADMIN_ONLY_PERMISSIONS, WORKSPACE_ADMIN_ROLE
 from src.user.models import Permission, User
 
 
@@ -26,6 +28,15 @@ def is_staff_account(user: Any) -> TypeGuard[User]:
     )
 
 
+def is_workspace_admin(user: User) -> bool:
+    return (
+        user.is_superuser
+        or user.roles.filter(
+            codename=WORKSPACE_ADMIN_ROLE, is_system_managed=True, is_active=True, is_archived=False
+        ).exists()
+    )
+
+
 def get_permissions_for_user(user: User | None) -> list[str]:
     """
     Every permission codename the user may act on.
@@ -38,9 +49,16 @@ def get_permissions_for_user(user: User | None) -> list[str]:
 
     queryset = Permission.objects.filter(is_active=True)
 
-    if not user.is_superuser:
+    if not is_workspace_admin(user):
+        roles = user.roles.filter(is_active=True, is_archived=False)
+        queryset = queryset.filter(userrole__in=roles).exclude(codename__in=ADMIN_ONLY_PERMISSIONS)
+        # Only a deliberately assigned custom role may grant organization writes.
+        organization_writes = ("add_organization_details", "update_organization_details")
+        explicit = Permission.objects.filter(
+            codename__in=organization_writes, userrole__in=roles.filter(is_system_managed=False)
+        )
         queryset = queryset.filter(
-            userrole__in=user.roles.filter(is_active=True, is_archived=False)
+            ~Q(codename__in=organization_writes) | Q(pk__in=explicit.values("pk"))
         )
 
     return sorted(set(queryset.values_list("codename", flat=True)))
