@@ -30,6 +30,10 @@ Password recovery uses three POST requests under `/user-mod/account/password-res
    password. Successful confirmation consumes the token and completes first-login
    setup. A temporary password must be replaced with a different password.
 
+Admins can assign the editable Client Coordinator, Compliance Officer and Billing Clerk
+presets through the existing user and role APIs. See the [default staff roles](organization-and-roles-api.md#default-staff-roles)
+for their permissions and the existing-tenant provisioning command.
+
 Other staff need `view_<resource>`, `add_<resource>`, `update_<resource>` or
 `delete_<resource>` for GET, POST, PATCH or DELETE respectively. Capability
 resources are `client`, `company`, `company_location`, `company_licence`,

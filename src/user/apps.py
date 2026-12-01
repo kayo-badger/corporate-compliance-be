@@ -7,6 +7,7 @@ class UserConfig(AppConfig):
     label = "user"
 
     def ready(self):
+        import src.user.default_roles
         import src.user.openapi  # noqa: F401
         from src.user.workspace_admin import refresh_admin_permissions
 

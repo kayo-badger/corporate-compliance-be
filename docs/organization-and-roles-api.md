@@ -129,6 +129,27 @@ Role writes and permission changes are transactional with actor-attributed
 simple-history snapshots, including M2M memberships. New migrations are described
 in [migrations.md](migrations.md); no permission-definition CRUD is introduced.
 
+## Default staff roles
+
+The first tenant account provisions three editable roles. Assign them in User
+Management. Permissions apply across the tenant and combine across active roles.
+
+| Role | Initial access |
+| --- | --- |
+| Client Coordinator | Create and update clients, enquiries and interactions. Look up companies, districts, services, categories and staff. |
+| Compliance Officer | Create and update companies, locations, licences, stakeholders, notes and engagements. Look up clients, districts, staff and the service catalogue. |
+| Billing Clerk | View and issue bills, record payments and void bills. Billing provides its own company and service lookups. |
+
+For restricted staff, leave Workspace Admin and Django superuser disabled.
+Additional roles grant their permissions alongside the selected role. The staff roles start without delete,
+account administration, catalogue editing or standing-discount management permissions.
+The model binds payments and voids to the same permission.
+
+For an existing tenant, run `python manage.py seed_roles <schema_name>` in the
+backend environment. Both provisioning paths read `user_role.json` and resolve
+permission codenames inside the tenant. Repeated runs preserve existing names,
+permissions, memberships and archives. A name or code already in use is skipped.
+
 ## Local HTTP verification
 
 `postman/collections/core-and-roles` exercises organization setup/editing,

@@ -13,5 +13,90 @@
       "updated_at": "2024-05-19T05:07:22.123456Z",
       "permissions": []
     }
+  },
+  {
+    "model": "user.UserRole",
+    "fields": {
+      "name": "Client Coordinator",
+      "codename": "CLIENT-COORDINATOR",
+      "created_by": 1,
+      "is_system_managed": false,
+      "is_active": true,
+      "is_archived": false,
+      "created_at": "2024-05-19T05:07:22.123456Z",
+      "updated_at": "2024-05-19T05:07:22.123456Z",
+      "permissions": [
+        ["view_client"],
+        ["add_client"],
+        ["update_client"],
+        ["view_company"],
+        ["view_district"],
+        ["view_user"],
+        ["view_service"],
+        ["view_service_category"],
+        ["view_enquiry_log"],
+        ["add_enquiry_log"],
+        ["update_enquiry_log"],
+        ["view_log_interaction"],
+        ["add_log_interaction"],
+        ["update_log_interaction"]
+      ]
+    }
+  },
+  {
+    "model": "user.UserRole",
+    "fields": {
+      "name": "Compliance Officer",
+      "codename": "COMPLIANCE-OFFICER",
+      "created_by": 1,
+      "is_system_managed": false,
+      "is_active": true,
+      "is_archived": false,
+      "created_at": "2024-05-19T05:07:22.123456Z",
+      "updated_at": "2024-05-19T05:07:22.123456Z",
+      "permissions": [
+        ["view_client"],
+        ["view_district"],
+        ["view_user"],
+        ["view_company"],
+        ["add_company"],
+        ["update_company"],
+        ["view_company_location"],
+        ["add_company_location"],
+        ["update_company_location"],
+        ["view_company_licence"],
+        ["add_company_licence"],
+        ["update_company_licence"],
+        ["view_company_stakeholder"],
+        ["add_company_stakeholder"],
+        ["update_company_stakeholder"],
+        ["view_company_note"],
+        ["add_company_note"],
+        ["update_company_note"],
+        ["view_service"],
+        ["view_service_category"],
+        ["view_company_service"],
+        ["add_company_service"],
+        ["update_company_service"]
+      ]
+    }
+  },
+  {
+    "model": "user.UserRole",
+    "fields": {
+      "name": "Billing Clerk",
+      "codename": "BILLING-CLERK",
+      "created_by": 1,
+      "is_system_managed": false,
+      "is_active": true,
+      "is_archived": false,
+      "created_at": "2024-05-19T05:07:22.123456Z",
+      "updated_at": "2024-05-19T05:07:22.123456Z",
+      "permissions": [
+        ["view_company_bill"],
+        ["add_company_bill"],
+        ["update_company_bill"]
+      ]
+    }
   }
 ]

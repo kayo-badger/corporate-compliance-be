@@ -1,17 +1,11 @@
 """Register a workspace: schema, domain, default catalogue and first admin."""
 
-import json
-from pathlib import Path
-
 from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django_tenants.utils import schema_context
 
 from tenants.models import Domain, Tenant
-
-FIXTURES = ("main_module.json", "permission_category.json", "permissions.json")
-ROLE_FIXTURE = Path(settings.BASE_DIR) / "src" / "user" / "fixtures" / "user_role.json"
 
 
 class Command(BaseCommand):
@@ -81,7 +75,8 @@ class Command(BaseCommand):
     def _seed(self, options):
         from src.catalog.bootstrap import seed_default_catalog
         from src.catalog.models import Service
-        from src.user.models import User, UserRole
+        from src.user.default_roles import seed_default_roles
+        from src.user.models import User
 
         username = options["admin_username"]
         domain = options["domain"] or f"{options['schema_name']}.localhost"
@@ -99,18 +94,8 @@ class Command(BaseCommand):
         else:
             self._report("admin", username, False)
 
-        # A panel-provisioned workspace may already own its Workspace Admin role.
-        # Resolve the base role fixture by codename so its old PK cannot overwrite it.
-        for row in json.loads(ROLE_FIXTURE.read_text()):
-            fields = row["fields"]
-            if UserRole.objects.filter(codename=fields["codename"]).exists():
-                continue
-            call_command("loaddata", *FIXTURES, verbosity=0)
-            UserRole.objects.get_or_create(
-                codename=fields["codename"],
-                defaults={"name": fields["name"], "created_by": admin, "is_system_managed": True},
-            )
-        self._report("roles", f"{UserRole.objects.count()} present", False)
+        added = seed_default_roles(admin)
+        self._report("roles", f"{added} defaults added", bool(added))
 
         # Also repairs a prior interrupted provisioning run after its admin was
         # saved. Existing catalogue edits/archives are preserved on every retry.

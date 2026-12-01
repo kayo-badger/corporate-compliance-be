@@ -23,6 +23,9 @@ email code, resend, single-use confirmation, and sign-in with the replacement
 password. Django delivered the messages to a local test inbox. The backend suite
 also checks expiry of a code and its verified reset session.
 
+Role provisioning tests cover assigning each starter role, allowed and denied API
+requests, and rerunning the loader after customization, archival or a name collision.
+
 ## Checks completed
 
 Tenant API regression tests cover name casing on creation and rename, audit

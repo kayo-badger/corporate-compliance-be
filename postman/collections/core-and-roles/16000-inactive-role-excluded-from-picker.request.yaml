@@ -19,4 +19,6 @@ scripts:
     pm.test("Inactive role excluded", () => pm.expect(pm.response.json().results.map(r => r.id)).not.to.include(Number(pm.collectionVariables.get("customRoleId"))));
 
     const roles = pm.response.json().results; pm.test("Only assignable roles", () => pm.expect(roles.every(r
-    => r.isActive && !r.isSystemManaged)).to.equal(true));'
+    => r.isActive && !r.isSystemManaged)).to.equal(true));
+
+    pm.test("Fresh tenant offers the three starter staff roles", () => pm.expect(roles.map(r => r.codename)).to.include.members(["CLIENT-COORDINATOR", "COMPLIANCE-OFFICER", "BILLING-CLERK"]));'

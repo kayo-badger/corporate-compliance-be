@@ -1,6 +1,7 @@
 """Organization singleton and dynamic-role contracts in real tenant schemas."""
 
 from django.core.exceptions import ValidationError
+from django.core.management import call_command
 from django.db import IntegrityError, connection, transaction
 from django_tenants.utils import schema_context
 
@@ -129,6 +130,86 @@ class CoreAndRoleAPITests(TenantAPITestCase):
             OrganizationDetails.objects.bulk_create(
                 [OrganizationDetails(id=2, name="Bypass", created_by=self.admin)]
             )
+
+    def test_starter_roles_are_assignable_and_limit_real_api_access(self):
+        picked = self.client.get(ROLES, {"assignable": "true", "limit": 0}).json()["results"]
+        by_code = {row["codename"]: row["id"] for row in picked}
+        paths = ["crm/clients", "crm/companies", "engagements/", "billing/bills", "user-mod/roles"]
+        for code, expected in (
+            ("CLIENT-COORDINATOR", [200, 200, 403, 403, 403]),
+            ("COMPLIANCE-OFFICER", [200, 200, 200, 403, 403]),
+            ("BILLING-CLERK", [403, 403, 403, 200, 403]),
+        ):
+            with self.subTest(code=code):
+                self.authenticate_as_admin()
+                account = self.make_user(code.lower())
+                role = UserRole.objects.get(pk=by_code[code])
+                assert role.created_by == self.admin
+                assert not account.roles.filter(pk=role.pk).exists()
+                assigned = self.client.patch(
+                    f"{INTERNAL}/user-mod/users/{account.pk}", {"roles": [role.pk]}, format="json"
+                )
+                assert assigned.status_code == 200, assigned.data
+                login = self.authenticate(account.username, self.password)
+                write_capabilities = {
+                    "CLIENT-COORDINATOR": {
+                        "add_client",
+                        "update_enquiry_log",
+                        "add_log_interaction",
+                    },
+                    "COMPLIANCE-OFFICER": {
+                        "add_company",
+                        "update_company_licence",
+                        "add_company_service",
+                    },
+                    "BILLING-CLERK": {"add_company_bill", "update_company_bill"},
+                }
+                effective = set(login["permissions"])
+                assert write_capabilities[code] <= effective
+                assert all(
+                    not effective.intersection(caps)
+                    for other, caps in write_capabilities.items()
+                    if other != code
+                )
+                assert "edit_user" not in login["permissions"]
+                assert "manage_company_discount" not in login["permissions"]
+                assert not any(p.startswith("delete_") for p in login["permissions"])
+                assert [
+                    self.client.get(f"{INTERNAL}/{path}").status_code for path in paths
+                ] == expected
+                assert (
+                    self.client.post(f"{INTERNAL}/catalog/services", {}, format="json").status_code
+                    == 403
+                )
+
+    def test_role_seed_preserves_customized_archived_and_colliding_roles(self):
+        role = UserRole.objects.get(codename="CLIENT-COORDINATOR")
+        role.permissions.clear()
+        role.name = "Front Desk"
+        role.save()
+        archived = UserRole.objects.get(codename="COMPLIANCE-OFFICER")
+        archived.is_archived = True
+        archived.save()
+        UserRole.objects.get(codename="BILLING-CLERK").delete()
+        custom = UserRole.objects.create(
+            name="billing clerk", codename="LOCAL-BILLING", created_by=self.admin
+        )
+        call_command("seed_roles", self.tenant.schema_name)
+        assert not role.permissions.exists()
+        archived.refresh_from_db()
+        assert archived.is_archived
+        assert not UserRole.objects.filter(codename="BILLING-CLERK").exists()
+        assert not custom.permissions.exists()
+        custom.name = "Local billing desk"
+        custom.save()
+        call_command("seed_roles", self.tenant.schema_name)
+        created = UserRole.objects.get(codename="BILLING-CLERK")
+        assert set(created.permissions.values_list("codename", flat=True)) == {
+            "view_company_bill",
+            "add_company_bill",
+            "update_company_bill",
+        }
+        assert created.history.first().history_user_id == self.admin.pk
 
     def test_create_and_update_dynamic_role_with_permission_ids(self):
         permission = Permission.objects.get(codename="view_client")

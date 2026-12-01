@@ -1,13 +1,6 @@
 """Shared tenant API test scaffolding."""
 
-import json
-from pathlib import Path
-
-from django.core import serializers
 from django.core.cache import cache
-from django.core.management import call_command
-from django.core.management.color import no_style
-from django.db import connection
 from django.test import override_settings
 from django_tenants.test.cases import TenantTestCase
 from rest_framework import status
@@ -46,31 +39,6 @@ class TenantAPITestCase(TenantTestCase):
         self.load_seed_data()
 
     def load_seed_data(self):
-        """
-        Load the shipped permission fixtures.
-
-        The role fixture hardcodes created_by=1 because a real deployment loads
-        it straight after creating the first superuser. Tests roll back but do
-        not reset sequences, so the acting user is rebound here.
-        """
-        call_command(
-            "loaddata",
-            "main_module.json",
-            "permission_category.json",
-            "permissions.json",
-            verbosity=0,
-        )
-
-        roles = json.loads(Path("src/user/fixtures/user_role.json").read_text())
-        for row in roles:
-            row["fields"]["created_by"] = self.admin.pk
-
-        for obj in serializers.deserialize("json", json.dumps(roles)):
-            obj.save()
-        with connection.cursor() as cursor:
-            for sql in connection.ops.sequence_reset_sql(no_style(), [UserRole]):
-                cursor.execute(sql)
-
         # Test staff profiles exercise capability boundaries without bringing
         # academic roles back into the production permission catalogue.
         for code, capabilities in {

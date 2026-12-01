@@ -62,6 +62,11 @@ class PermissionCategory(models.Model):
         return f"id - {self.id} : {self.name} : {self.main_module.name}"
 
 
+class PermissionManager(models.Manager):
+    def get_by_natural_key(self, codename):
+        return self.get(codename=codename)
+
+
 class Permission(models.Model):
     """
     The permissions system provides a way to assign permissions to specific
@@ -74,6 +79,11 @@ class Permission(models.Model):
         PermissionCategory, on_delete=models.PROTECT, related_name="permissions"
     )
     is_active = models.BooleanField(default=True)
+
+    objects = PermissionManager()
+
+    def natural_key(self):
+        return (self.codename,)
 
     history = HistoricalRecords()
 

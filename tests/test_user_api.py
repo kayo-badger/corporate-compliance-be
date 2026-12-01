@@ -683,7 +683,14 @@ class PermissionGatingTests(UserAPITestCase):
         response = self.client.get(f"{BASE}/roles?assignable=true&limit=0")
         codenames = {row["codename"] for row in response.data["results"]}
 
-        assert codenames == {"STAFF", "MANAGER", "SUPERVISOR"}
+        assert codenames == {
+            "STAFF",
+            "MANAGER",
+            "SUPERVISOR",
+            "CLIENT-COORDINATOR",
+            "COMPLIANCE-OFFICER",
+            "BILLING-CLERK",
+        }
         assert "SYSTEM-USER" not in codenames
         assert "STUDENT" not in codenames
 
