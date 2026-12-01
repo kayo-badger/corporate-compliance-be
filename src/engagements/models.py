@@ -29,6 +29,7 @@ class Engagement(CorporateRecord):
         max_length=10, choices=choices("HIGH", "MEDIUM", "LOW"), default="LOW"
     )
     start_date = models.DateField(null=True, blank=True)
+    board_position = models.PositiveIntegerField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     agreed_fee = models.DecimalField(
         max_digits=14, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)]

@@ -165,6 +165,13 @@ Live category/service names are case-insensitively unique.
 
 ## Engagements
 
+The board lists cards with `ordering=board_position,start_date,id`. Staff with
+`update_company_service` can POST `/engagements/{id}/reorder` with the column
+`status`, an `anchorId` in the same column, and `placement` of `before` or
+`after`. The move updates the workspace order atomically and preserves the
+relative order of all other cards, including those hidden by filters. Changing
+status resets the card's position in its new column.
+
 Collection `/engagements/` (final slash); individual records `/engagements/{id}`
 (no final slash). Required companyId and serviceId; optional assignedStaffId,
 agreedFee, status, priority, startDate and completedAt. Filters companyId,

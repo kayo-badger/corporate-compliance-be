@@ -27,6 +27,8 @@ Role provisioning tests cover assigning each starter role, allowed and denied AP
 requests, and rerunning the loader after customization, archival or a name collision.
 
 Engagement tests cover the assigned staff display name, username fallback and clearing an assignment.
+Board ordering tests cover moves in both directions, relative order of intervening
+cards, invalid anchors, stale columns, attribution and the update permission.
 
 The client list API test checks that assigned staff can be identified by username when their name is blank, and that all name parts reach the list.
 

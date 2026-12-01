@@ -9,6 +9,12 @@ from src.user.models import User
 from .models import Engagement
 
 
+class EngagementReorderSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=Engagement._meta.get_field("status").choices)
+    anchor_id = serializers.IntegerField(min_value=1)
+    placement = serializers.ChoiceField(choices=("before", "after"))
+
+
 class EngagementSerializer(CorporateSerializer):
     company_id = LiveRelatedField(source="company", queryset=Company.objects.all())
     company_name = serializers.CharField(source="company.registered_name", read_only=True)

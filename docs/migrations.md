@@ -1,5 +1,9 @@
 # Corporate migration baseline
 
+Engagements migration 0003 adds nullable board positions and their history.
+Run `python manage.py migrate_schemas --tenant` before deploying the updated
+board. Existing cards use start date and ID order until reordered.
+
 For company categories, run `python manage.py migrate_schemas --tenant` during
 backend rollout. CRM migrations 0006 and 0007 add the nullable category field,
 its audit history, four permissions and ten industry defaults. Existing companies

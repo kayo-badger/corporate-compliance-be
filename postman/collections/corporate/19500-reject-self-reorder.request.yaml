@@ -1,0 +1,15 @@
+$kind: http-request
+name: Reject moving an engagement relative to itself
+order: 19500
+method: POST
+url: '{{baseUrl}}/engagements/{{engagementId}}/reorder'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"status":"PENDING","anchorId":{{engagementId}},"placement":"before"}'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("Cannot reorder against the same card", () => pm.response.to.have.status(400));'

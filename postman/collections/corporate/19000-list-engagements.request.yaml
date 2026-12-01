@@ -2,7 +2,7 @@ $kind: http-request
 name: List engagements
 order: 19000
 method: GET
-url: '{{baseUrl}}/engagements/?companyId={{companyId}}'
+url: '{{baseUrl}}/engagements/?companyId={{companyId}}&ordering=board_position,start_date,id'
 headers:
   Host: '{{tenantHost}}'
   Content-Type: application/json

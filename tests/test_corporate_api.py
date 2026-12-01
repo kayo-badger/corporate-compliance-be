@@ -517,6 +517,35 @@ class CorporateAPITests(TenantAPITestCase):
         self.service.refresh_from_db()
         assert self.service.sort_order == 1
 
+    def test_engagement_board_reorders_relative_to_visible_cards(self):
+        ids = [self.engagement(status="CANCELLED")["id"] for _ in range(4)]
+        a, hidden, b, c = ids
+        url = f"{ENGAGEMENTS}{c}/reorder"
+        move = {"status": "CANCELLED", "anchorId": a, "placement": "before"}
+
+        def board():
+            query = {"status": "CANCELLED", "ordering": "board_position,start_date,id"}
+            return [row["id"] for row in self.client.get(ENGAGEMENTS, query).json()["results"]]
+
+        assert board() == ids
+        assert self.client.post(url, move, format="json").status_code == 200
+        assert board() == [c, a, hidden, b]
+        assert Engagement.objects.get(pk=c).history.first().history_user_id == self.admin.pk
+        move.update(anchorId=b, placement="after")
+        assert self.client.post(url, move, format="json").status_code == 200
+        assert board() == ids
+        pending = self.engagement()["id"]
+        for invalid in (c, pending, 999999):
+            response = self.client.post(url, {**move, "anchorId": invalid}, format="json")
+            assert response.status_code == 400
+        assert board() == ids
+        self.patch(f"{ENGAGEMENTS}{c}", {"status": "COMPLETED"})
+        assert Engagement.objects.get(pk=c).board_position is None
+        assert self.client.post(url, move, format="json").status_code == 409
+        viewer = self.make_user("boardviewer", "SUPERVISOR")
+        self.authenticate(viewer.username)
+        assert self.client.post(f"{ENGAGEMENTS}{a}/reorder", move, format="json").status_code == 403
+
     def test_engagement_board_displays_assigned_staff_even_without_a_stored_full_name(self):
         staff = self.make_user("filing-officer")
         engagement = self.engagement(assignedStaffId=staff.pk)
