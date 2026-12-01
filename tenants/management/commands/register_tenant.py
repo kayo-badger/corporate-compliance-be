@@ -90,7 +90,10 @@ class Command(BaseCommand):
         admin = User.objects.filter(username=username).first()
         if admin is None:
             admin = User.objects.create_superuser(
-                username=username, email=email, password=options["admin_password"]
+                username=username,
+                email=email,
+                password=options["admin_password"],
+                must_change_password=True,
             )
             self._report("admin", username, True)
         else:

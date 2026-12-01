@@ -152,7 +152,7 @@ class TenantUserCreateSerializer(serializers.ModelSerializer):
     workspace_admin = serializers.BooleanField(write_only=True, required=False, default=True)
     username = serializers.CharField(max_length=30)
     email = serializers.EmailField()
-    password = serializers.CharField(write_only=True)
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
     is_superuser = serializers.BooleanField(required=False, default=False)
     is_active = serializers.BooleanField(required=False, default=True)
 
@@ -185,7 +185,7 @@ class TenantUserCreateSerializer(serializers.ModelSerializer):
         )
         workspace_admin = validated_data.pop("workspace_admin")
         user = User(**validated_data)
-        user.set_password(password)
+        user.set_temporary_password(password)
 
         save_tenant_user(
             user,
@@ -197,7 +197,9 @@ class TenantUserCreateSerializer(serializers.ModelSerializer):
 
 class TenantUserPatchSerializer(serializers.ModelSerializer):
     workspace_admin = serializers.BooleanField(write_only=True, required=False)
-    password = serializers.CharField(write_only=True, required=False, allow_blank=False)
+    password = serializers.CharField(
+        write_only=True, required=False, allow_blank=False, trim_whitespace=False
+    )
 
     class Meta:
         model = User
@@ -236,7 +238,7 @@ class TenantUserPatchSerializer(serializers.ModelSerializer):
 
         # handle password separately
         if password:
-            instance.set_password(password)
+            instance.set_temporary_password(password)
 
         save_tenant_user(
             instance,

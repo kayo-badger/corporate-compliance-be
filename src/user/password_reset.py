@@ -137,6 +137,11 @@ def reset_password_with_token(reset_token: str, new_password: str) -> None:
 
     from django.contrib.auth.password_validation import validate_password
 
+    if reset_request.user.must_change_password and reset_request.user.check_password(new_password):
+        raise serializers.ValidationError(
+            {"new_password": "Choose a password different from your temporary password."}
+        )
+
     try:
         validate_password(new_password, user=reset_request.user)
     except DjangoValidationError as error:

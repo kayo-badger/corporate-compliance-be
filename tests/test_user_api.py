@@ -1,9 +1,19 @@
 """Auth flow and permission gating for the user module."""
 
+import re
+from datetime import timedelta
+from importlib import import_module
+
+from django.apps import apps
+from django.core import mail
+from django.db import connection
+from django.utils import timezone
 from rest_framework import status
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
-from src.user.models import User, UserRole
+from control_plane.forms import TenantUserForm
+from control_plane.serializers import TenantUserCreateSerializer, TenantUserPatchSerializer
+from src.user.models import User, UserForgetPasswordRequest, UserRole
 from tests.base import INTERNAL, TenantAPITestCase
 
 BASE = f"{INTERNAL}/user-mod"
@@ -169,7 +179,105 @@ class AuthFlowTests(UserAPITestCase):
         assert response.status_code == status.HTTP_401_UNAUTHORIZED
 
 
+class PasswordRecoveryTests(UserAPITestCase):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(
+            self.settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+        )
+        self.user = self.make_user("recovery-user")
+        self.user.must_change_password = True
+        self.user.save(update_fields=["must_change_password"])
+
+    def post_recovery(self, step, **payload):
+        return self.client.post(f"{BASE}/account/password-reset/{step}", payload, format="json")
+
+    def request_code(self):
+        assert self.post_recovery("request", persona=self.user.email).status_code == 200
+        assert mail.outbox[-1].to == [self.user.email]
+        return re.search(r"reset code is: (\d{6})", mail.outbox[-1].body).group(1)
+
+    def test_expired_code_and_verified_session_require_a_new_code(self):
+        code = self.request_code()
+        verification = self.post_recovery("verify", persona=self.user.username, code=code)
+        assert verification.status_code == 200
+        UserForgetPasswordRequest.objects.filter(user=self.user).update(
+            expires_at=timezone.now() - timedelta(seconds=1)
+        )
+        assert self.post_recovery("verify", persona=self.user.email, code=code).status_code == 400
+        confirmation = self.post_recovery(
+            "confirm", resetToken=verification.data["reset_token"], newPassword="Replacement!421"
+        )
+        assert confirmation.status_code == 400
+        self.user.refresh_from_db()
+        assert self.user.must_change_password and self.user.check_password(self.password)
+
+    def test_first_login_recovery_requires_new_password_and_consumes_token(self):
+        code = self.request_code()
+        verification = self.post_recovery("verify", persona=self.user.email, code=code)
+        token = verification.data["reset_token"]
+        assert (
+            self.post_recovery("confirm", resetToken=token, newPassword=self.password).status_code
+            == 400
+        )
+        new_password = "  Replacement!421  "
+        assert (
+            self.post_recovery("confirm", resetToken=token, newPassword=new_password).status_code
+            == 200
+        )
+        assert (
+            self.post_recovery("confirm", resetToken=token, newPassword="NextOne!421").status_code
+            == 400
+        )
+        assert not self.login(self.user.username, new_password)["must_change_password"]
+
+    def test_setup_migration_only_marks_unused_accounts_without_completed_recovery(self):
+        unused = self.make_user("unused")
+        signed_in = self.make_user("signed-in")
+        self.login(signed_in.username)
+        code = self.request_code()
+        verified = self.post_recovery("verify", persona=self.user.email, code=code)
+        assert (
+            self.post_recovery(
+                "confirm", resetToken=verified.data["reset_token"], newPassword="Recovered!4231"
+            ).status_code
+            == 200
+        )
+        migration = import_module("src.user.migrations.0004_require_setup_for_unused_accounts")
+        with connection.schema_editor(atomic=False) as editor:
+            migration.require_setup_for_unused_accounts(apps, editor)
+        for account, expected in ((unused, True), (signed_in, False), (self.user, False)):
+            account.refresh_from_db()
+            assert account.must_change_password is expected
+
+
 class TemporaryPasswordTests(UserAPITestCase):
+    def test_platform_created_and_replaced_passwords_require_setup(self):
+        for suffix, factory in (("form", TenantUserForm), ("api", TenantUserCreateSerializer)):
+            username = f"panel-{suffix}"
+            with self.subTest(source=suffix):
+                data = {
+                    "username": username,
+                    "email": f"{username}@example.test",
+                    "password": "  TemporaryStaff!1234  ",
+                    "is_staff": True,
+                    "is_active": True,
+                }
+                entry = factory(data=data)
+                assert entry.is_valid(), entry.errors
+                user = entry.save()
+                assert self.login(username, data["password"])["must_change_password"]
+                user.must_change_password = False
+                user.save(update_fields=["must_change_password"])
+                edit = TenantUserPatchSerializer(user, data={"first_name": "Edited"}, partial=True)
+                assert edit.is_valid(), edit.errors
+                assert not edit.save().must_change_password
+                replacement = TenantUserPatchSerializer(
+                    user, data={"password": "OtherStaff!234"}, partial=True
+                )
+                assert replacement.is_valid(), replacement.errors
+                assert replacement.save().must_change_password
+
     def create_staff(self, username="new-teacher", role="STAFF"):
         self.authenticate_as_admin()
         response = self.client.post(

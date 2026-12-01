@@ -17,6 +17,12 @@ restoration, pagination, engagements, enquiries and interactions against Django.
 
 The corporate Postman collection creates a WhatsApp interaction using the channel value `Whats App`.
 
+Authentication was exercised on 2026-12-01 in Chrome against the local tenant API.
+The checks covered first-login routing after refresh, password changes, recovery by
+email code, resend, single-use confirmation, and sign-in with the replacement
+password. Django delivered the messages to a local test inbox. The backend suite
+also checks expiry of a code and its verified reset session.
+
 ## Checks completed
 
 Tenant API regression tests cover name casing on creation and rename, audit

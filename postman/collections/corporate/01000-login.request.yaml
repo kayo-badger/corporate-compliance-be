@@ -21,4 +21,8 @@ scripts:
 
     pm.test("Tenant access token", () => pm.expect(pm.response.json().tokens.access).to.be.a("string"));
 
+    pm.test("Refresh token", () => pm.expect(pm.response.json().tokens.refresh).to.be.a("string"));
+
+    pm.test("Password setup flag", () => pm.expect(pm.response.json().mustChangePassword).to.be.a("boolean"));
+
     if (pm.response.code === 200) pm.collectionVariables.set("accessToken", pm.response.json().tokens.access);'

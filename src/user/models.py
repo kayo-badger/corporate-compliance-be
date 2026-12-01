@@ -366,6 +366,10 @@ class User(AbstractBaseUser, PermissionsMixin):
             ),
         )
 
+    def set_temporary_password(self, password: str) -> None:
+        self.set_password(password)
+        self.must_change_password = True
+
     def compose_full_name(self) -> str:
         name = " ".join(
             part for part in (self.first_name, self.middle_name, self.last_name) if part

@@ -56,7 +56,7 @@
         <div class="md:col-span-2">
           <label class="text-sm font-medium text-slate-200" for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
           {{ form.password }}
-          <p class="mt-2 text-xs text-slate-400">Leave this blank on edit to keep the current password.</p>
+          <p class="mt-2 text-xs text-slate-400">The user will choose a new password at their next sign-in.{% if is_edit %} Leave blank to keep their current password.{% endif %}</p>
           {% if form.password.errors %}<p class="mt-2 text-sm text-rose-300">{{ form.password.errors|striptags }}</p>{% endif %}
         </div>
       </div>

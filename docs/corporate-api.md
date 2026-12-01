@@ -15,6 +15,21 @@ resources. Inactive/archived accounts and legacy student accounts cannot use the
 Tokens from another tenant are rejected. Public/platform hosts do not expose
 these corporate routes. Tenant superusers can administer all corporate resources.
 
+Login and `GET /user-mod/account/me` return `mustChangePassword`. When true,
+POST `currentPassword` and `newPassword` to `/user-mod/account/change-password`
+and use the new access and refresh tokens from the response. Passwords preserve
+leading and trailing spaces.
+
+Password recovery uses three POST requests under `/user-mod/account/password-reset/`.
+
+1. Send `{"persona":"<username or email>"}` to `request`. The response is the
+   same for known and unknown accounts. A matching active account receives a
+   six-digit email code valid for ten minutes. Resending replaces the previous code.
+2. Send `persona` and `code` to `verify` to receive the tenant-specific `resetToken`.
+3. Send `resetToken` and `newPassword` to `confirm`, then sign in with the new
+   password. Successful confirmation consumes the token and completes first-login
+   setup. A temporary password must be replaced with a different password.
+
 Other staff need `view_<resource>`, `add_<resource>`, `update_<resource>` or
 `delete_<resource>` for GET, POST, PATCH or DELETE respectively. Capability
 resources are `client`, `company`, `company_location`, `company_licence`,

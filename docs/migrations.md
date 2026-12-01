@@ -48,6 +48,11 @@ retries missing defaults explicitly. See [catalogue-provisioning.md](catalogue-p
 
 ## Existing databases and Java data
 
+User migration `0004_require_setup_for_unused_accounts` marks existing accounts
+that have never signed in for first-login password setup. It skips accounts that
+already chose a password through recovery. Apply it with
+`python manage.py migrate_schemas --tenant` during the backend rollout.
+
 Do not run this new baseline blindly on an existing SPAS/IMS schema or fake its
 migrations. Its migration history and old tables may differ. An upgrade requires
 an inventory of applied migrations, a restorable backup, an explicit migration

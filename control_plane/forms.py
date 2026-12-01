@@ -76,9 +76,7 @@ class TenantUserForm(TailwindFormMixin, forms.ModelForm):
     password = forms.CharField(
         required=False,
         strip=False,
-        widget=forms.PasswordInput(
-            attrs={"placeholder": "Leave blank to keep the current password"}
-        ),
+        widget=forms.PasswordInput(),
     )
 
     class Meta:
@@ -119,7 +117,7 @@ class TenantUserForm(TailwindFormMixin, forms.ModelForm):
         self.fields["is_active"].label = "Account active"
         self.fields["password"].widget.attrs["class"] = INPUT_CLASS
         self.fields["password"].widget.attrs["autocomplete"] = "new-password"
-        self.fields["password"].label = "Password"
+        self.fields["password"].label = "Temporary password"
         self.fields["password"].required = not bool(self.instance and self.instance.pk)
         if not self.instance or not self.instance.pk:
             self.fields["is_staff"].initial = True
@@ -144,7 +142,7 @@ class TenantUserForm(TailwindFormMixin, forms.ModelForm):
         user = super().save(commit=False)
 
         if password:
-            user.set_password(password)
+            user.set_temporary_password(password)
         elif not user.pk and not password:
             raise forms.ValidationError({"password": "Password is required for new users."})
 

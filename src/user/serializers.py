@@ -80,7 +80,7 @@ class UserLoginSerializer(serializers.Serializer):
     """Accepts a username or an email address in `persona`."""
 
     persona = serializers.CharField(required=True)
-    password = serializers.CharField(required=True, write_only=True)
+    password = serializers.CharField(required=True, write_only=True, trim_whitespace=False)
 
     def validate(self, attrs):
         persona = attrs.get("persona").strip()
@@ -170,8 +170,8 @@ class UserLogoutSerializer(serializers.Serializer):
 
 
 class ChangePasswordSerializer(serializers.Serializer):
-    current_password = serializers.CharField(write_only=True, required=True)
-    new_password = serializers.CharField(write_only=True, required=True)
+    current_password = serializers.CharField(write_only=True, required=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, required=True, trim_whitespace=False)
 
     def validate_current_password(self, value):
         user = get_user_by_context(self.context)
@@ -213,7 +213,7 @@ class PasswordResetVerifySerializer(serializers.Serializer):
 
 class PasswordResetConfirmSerializer(serializers.Serializer):
     reset_token = serializers.CharField(required=True, write_only=True)
-    new_password = serializers.CharField(required=True, write_only=True)
+    new_password = serializers.CharField(required=True, write_only=True, trim_whitespace=False)
 
 
 # Current user
@@ -318,7 +318,7 @@ class UserRetrieveSerializer(serializers.ModelSerializer):
 
 
 class UserCreateSerializer(UserNameValidationMixin, serializers.ModelSerializer):
-    password = serializers.CharField(write_only=True, required=True)
+    password = serializers.CharField(write_only=True, required=True, trim_whitespace=False)
     roles = serializers.PrimaryKeyRelatedField(
         queryset=UserRole.objects.filter(
             is_active=True,
@@ -379,7 +379,7 @@ class UserCreateSerializer(UserNameValidationMixin, serializers.ModelSerializer)
 
 
 class UserPatchSerializer(UserNameValidationMixin, serializers.ModelSerializer):
-    password = serializers.CharField(write_only=True, required=False, allow_blank=False)
+    password = serializers.CharField(write_only=True, required=False, allow_blank=False, trim_whitespace=False)
     roles = serializers.PrimaryKeyRelatedField(
         queryset=UserRole.objects.filter(
             is_active=True,
@@ -471,8 +471,7 @@ class UserPatchSerializer(UserNameValidationMixin, serializers.ModelSerializer):
 
         instance.full_name = instance.compose_full_name()
         if password is not None:
-            instance.set_password(password)
-            instance.must_change_password = True
+            instance.set_temporary_password(password)
         instance.save()
 
         if roles is not None:

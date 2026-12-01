@@ -41,7 +41,8 @@ class PlatformUserProvisioningTests(TenantTestCase):
                 Permission.objects.filter(is_active=True).values_list("codename", flat=True)
             )
             self.assertIn("view_company_bill", permissions)
-            self.assertEqual(set(get_permissions_for_user(user)), permissions)
+            self.assertTrue(user.must_change_password)
+            self.assertEqual(get_permissions_for_user(user), [])
             self.assertSetEqual(
                 set(role.permissions.values_list("codename", flat=True)), permissions
             )
@@ -88,8 +89,22 @@ class PlatformUserProvisioningTests(TenantTestCase):
             format="json",
         )
         self.assertEqual(login.status_code, 200, login.data)
+        self.assertTrue(login.data["must_change_password"])
         tenant_client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['tokens']['access']}")
+        self.assertEqual(
+            tenant_client.get("/api/v1/internal/core/dashboard-summary").status_code, 403
+        )
+        changed_password = tenant_client.post(
+            "/api/v1/internal/user-mod/account/change-password",
+            {"currentPassword": payload["password"], "newPassword": "PrivateWorkspace!567"},
+            format="json",
+        )
+        self.assertEqual(changed_password.status_code, 200, changed_password.data)
+        tenant_client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {changed_password.data['tokens']['access']}"
+        )
         me = tenant_client.get("/api/v1/internal/user-mod/account/me").json()
+        self.assertFalse(me["mustChangePassword"])
         self.assertEqual(set(me["permissions"]), permissions)
         self.assertIn(WORKSPACE_ADMIN_ROLE, [role["codename"] for role in me["roles"]])
         self.assertEqual(
@@ -98,6 +113,9 @@ class PlatformUserProvisioningTests(TenantTestCase):
 
         with schema_context(self.tenant.schema_name):
             restricted_user = User.objects.get(pk=restricted.data["id"])
+            restricted_user.set_password("PrivateEditor!567")
+            restricted_user.must_change_password = False
+            restricted_user.save(update_fields=["password", "must_change_password"])
             editor = UserRole.objects.create(
                 name="Account editor", codename="ACCOUNT-EDITOR", created_by=user
             )

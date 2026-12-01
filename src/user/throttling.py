@@ -3,6 +3,7 @@ from rest_framework.throttling import UserRateThrottle
 
 
 class LoginThrottle(UserRateThrottle):
+    scope = "login"
     rate = "20/minute"  # Specify the desired rate limit per hour
 
     def throttle_response(self, request, exception):
@@ -13,6 +14,7 @@ class LoginThrottle(UserRateThrottle):
 
 
 class ForgetPasswordThrottle(UserRateThrottle):
+    scope = "password_reset_request"
     rate = "5/hour"
 
     def throttle_response(self, request, exception):
@@ -23,4 +25,5 @@ class ForgetPasswordThrottle(UserRateThrottle):
 
 
 class PasswordResetAttemptThrottle(UserRateThrottle):
+    scope = "password_reset_attempt"
     rate = "10/minute"
