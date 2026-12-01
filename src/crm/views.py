@@ -46,7 +46,7 @@ class DistrictListView(ListAPIView):
 
 
 class ClientViewSet(CorporateViewSet):
-    queryset = Client.objects.select_related("district", "relationship_owner")
+    queryset = Client.with_delete_eligibility().select_related("district", "relationship_owner")
     serializer_class = ClientSerializer
     permission_resource = "client"
     filterset_class = ClientFilter
@@ -54,12 +54,13 @@ class ClientViewSet(CorporateViewSet):
     ordering_fields = ("id", "full_name", "created_at", "updated_at", "status")
 
     def check_archive(self, instance):
-        if instance.companies.filter(is_archived=False).exists():
-            raise Conflict("Archive or reassign this client's companies first.")
+        reason = instance.archive_block_reason()
+        if reason:
+            raise Conflict(reason)
 
 
 class CompanyViewSet(CorporateViewSet):
-    queryset = Company.objects.select_related("owner")
+    queryset = Company.with_delete_eligibility().select_related("owner")
     serializer_class = CompanySerializer
     permission_resource = "company"
     filterset_class = CompanyFilter

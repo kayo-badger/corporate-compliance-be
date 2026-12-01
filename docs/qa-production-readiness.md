@@ -110,3 +110,9 @@ Re-run checks against a disposable PostgreSQL database when changing supported
 behavior. Keep the API guide, OpenAPI output, collection and tests in agreement.
 
 Account tests cover workspace-admin edits after sign-in, restricted staff directory reads, self-service profile edits and explicit organization grants and revocation.
+
+Catalogue tests check deletion of unused services and protection for services linked to archived engagements, approved enquiries or voided bills.
+
+Company deletion tests cover list and detail eligibility, archived profile records, standing discounts, bills, engagements and companies with only a tax identifier.
+
+Client deletion tests cover unused clients and clients linked to active or archived companies, stakeholder assignments and interactions.

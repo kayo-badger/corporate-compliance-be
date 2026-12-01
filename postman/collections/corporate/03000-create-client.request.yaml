@@ -15,4 +15,6 @@ scripts:
   language: text/javascript
   code: 'pm.test("HTTP 201", () => pm.response.to.have.status(201));
 
+    pm.test("Unused client is eligible for deletion", () => pm.expect(pm.response.json().canDelete).to.be.true);
+
     if (pm.response.code === 201) pm.collectionVariables.set("clientId", pm.response.json().id);'

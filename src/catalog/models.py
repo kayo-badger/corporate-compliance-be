@@ -28,6 +28,9 @@ class ServiceCategory(CorporateRecord):
 
 class Service(CorporateRecord):
     business_name_fields = ("name",)
+    delete_conflict = (
+        "This service is linked to an engagement, enquiry or bill and cannot be deleted."
+    )
 
     seed_key = models.SlugField(max_length=100, unique=True, null=True, blank=True, editable=False)
     name = models.CharField(max_length=120)
@@ -114,9 +117,31 @@ class Service(CorporateRecord):
             ),
         )
 
+    @classmethod
+    def with_delete_eligibility(cls):
+        from src.billing.models import BillLine
+        from src.communications.models import Enquiry
+        from src.engagements.models import Engagement
+
+        service_id = models.OuterRef("pk")
+        return cls.objects.annotate(
+            can_delete=~models.Exists(Engagement.objects.filter(service_id=service_id))
+            & ~models.Exists(Enquiry.objects.filter(service_id=service_id))
+            & ~models.Exists(BillLine.objects.filter(service_id=service_id))
+        )
+
+    def deletion_blocked(self):
+        return (
+            self.with_delete_eligibility()
+            .filter(pk=self.pk, is_archived=False, can_delete=False)
+            .exists()
+        )
+
     def clean(self):
         super().clean()
         errors = {}
+        if self.is_archived and self.pk and self.deletion_blocked():
+            errors["is_archived"] = self.delete_conflict
         if self.fee_type == "FIXED" and self.firm_fee is None:
             errors["firm_fee"] = "A fixed firm fee is required."
         if self.fee_type != "FIXED" and self.firm_fee is not None:

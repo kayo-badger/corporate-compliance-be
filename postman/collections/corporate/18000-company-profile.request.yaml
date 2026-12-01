@@ -11,5 +11,7 @@ scripts:
   language: text/javascript
   code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
 
+    pm.test("Company with linked records is protected", () => pm.expect(pm.response.json().canDelete).to.be.false);
+
     for (const field of ["locations","licences","stakeholders","notes"]) pm.test("Profile includes " +
     field, () => pm.expect(pm.response.json()[field]).to.have.lengthOf(1));'

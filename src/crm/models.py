@@ -29,7 +29,41 @@ class District(models.Model):
         return self.name
 
 
-class Client(CorporateRecord):
+class ProtectedCRMRecord(CorporateRecord):
+    class Meta(CorporateRecord.Meta):
+        abstract = True
+
+    @classmethod
+    def with_delete_eligibility(cls):
+        # Protected relations represent business records, including soft-archived rows.
+        has_dependencies = models.Q()
+        for relation in cls._meta.related_objects:
+            if relation.on_delete is models.PROTECT:
+                linked = relation.related_model.objects.filter(
+                    **{relation.field.attname: models.OuterRef("pk")}
+                )
+                has_dependencies |= models.Q(models.Exists(linked))
+        return cls.objects.annotate(can_delete=~has_dependencies)
+
+    def archive_block_reason(self):
+        # Fetch current eligibility after the delete endpoint acquires the record lock.
+        if (
+            self.with_delete_eligibility()
+            .filter(pk=self.pk, is_archived=False, can_delete=False)
+            .exists()
+        ):
+            return f"This {self._meta.verbose_name} has linked records and cannot be deleted."
+        return None
+
+    def clean(self):
+        super().clean()
+        if self.is_archived and self.pk:
+            reason = self.archive_block_reason()
+            if reason:
+                raise ValidationError({"is_archived": reason})
+
+
+class Client(ProtectedCRMRecord):
     personal_name_fields = ("full_name",)
 
     full_name = models.CharField(max_length=200)
@@ -59,7 +93,7 @@ class Client(CorporateRecord):
         return self.full_name
 
 
-class Company(CorporateRecord):
+class Company(ProtectedCRMRecord):
     tax_number_conflict = "Another company already uses this number as its PAN or VAT."
     business_name_fields = ("registered_name",)
     personal_name_fields = ("contact_person",)
@@ -139,13 +173,6 @@ class Company(CorporateRecord):
         )
         indexes = (models.Index(fields=["registered_name"]),)
 
-    def archive_block_reason(self):
-        if self.bill_set.exists():
-            return "This company has linked bills and cannot be archived."
-        if self.engagements.exists():
-            return "This company has linked engagements and cannot be archived."
-        return None
-
     def clean(self):
         super().clean()
         numbers = {
@@ -164,14 +191,6 @@ class Company(CorporateRecord):
             }
             if errors:
                 raise ValidationError(errors)
-        if (
-            self.is_archived
-            and self.pk
-            and Company.objects.filter(pk=self.pk, is_archived=False).exists()
-        ):
-            reason = self.archive_block_reason()
-            if reason:
-                raise ValidationError({"is_archived": reason})
 
     def __str__(self):
         return self.registered_name

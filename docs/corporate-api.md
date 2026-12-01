@@ -94,6 +94,7 @@ Staff edit their own names and phone numbers through `PATCH /user-mod/account/me
   socialSecurityRegistered, facebookPageUrl, logoUrl and brandColors.
   PAN and VAT are optional. A nonblank number belongs to one company per tenant, including archived companies. Both fields on that company may hold the same number. Creates and updates that reuse another company’s number return HTTP 400 on the conflicting field.
   Filters: ownerId, companyType, companyStatus; search registered name/registration/PAN/VAT/owner.
+  List, detail and profile responses expose read-only `canDelete`. It is true when the company has no dependent business records. Deletion also requires the company delete permission.
 - GET `/crm/companies/{id}/profile`: full company plus live locations, licences,
   stakeholders and notes. Each related section is omitted without its resource's
   view capability. PATCH here edits company scalar fields; manage children via
@@ -131,6 +132,7 @@ SIX_TO_TWENTY, TWENTY_ONE_TO_FIFTY, FIFTY_ONE_TO_ONE_HUNDRED, ABOVE_ONE_HUNDRED.
   Fields: description, status (ACTIVE default or ARCHIVED), feeType, firmFee,
   currency, govtFeeType, govtFee, govtFeeNote, billingFrequency, typicalDurationMin,
   typicalDurationMax, typicalDurationUnit, governmentBody, sortOrder.
+  The read-only `canDelete` flag is true when no engagement, enquiry or bill line references the service. The caller also needs the delete permission.
 - POST `/catalog/services/{id}/archive` or `/restore`: no body; set catalogue
   status ARCHIVED or ACTIVE. Archived services remain in lists (filter status)
   but cannot be assigned to new engagements/enquiries.
@@ -239,9 +241,15 @@ Workspaces without organization details print their tenant name.
 
 DELETE never physically deletes business history. Archived records disappear
 from list/detail APIs and cannot be newly assigned. Existing references retain
-historical readability. Live companies block client deletion. Any linked bill or engagement blocks company
+historical readability. Owned companies, company stakeholder assignments and logged
+interactions block client deletion, including archived rows. Client lists and details
+return the read-only `canDelete` flag. The delete permission is also required.
+Any linked bill or engagement blocks company
 archival, including paid or voided bills and completed, cancelled or archived
-engagements. Open engagements and unresolved enquiries block service deletion.
+engagements. Company locations, licences, stakeholders, notes and standing discounts
+also block company deletion, including archived rows. The company's own PAN and VAT
+are profile attributes and do not block deletion. Any linked engagement, enquiry or bill line blocks service deletion,
+including archived records and lines on voided bills.
 Live services block category deletion. These guards return 409.
 Soft-deleting a company does not cascade-delete its profile history.
 

@@ -45,6 +45,7 @@ class ClientBriefSerializer(serializers.ModelSerializer):
 
 
 class ClientSerializer(CorporateSerializer):
+    can_delete = serializers.BooleanField(read_only=True, default=True)
     district_id = LiveRelatedField(
         source="district", queryset=District.objects.all(), required=False, allow_null=True
     )
@@ -59,6 +60,7 @@ class ClientSerializer(CorporateSerializer):
         fields = (
             *AUDIT_FIELDS,
             "full_name",
+            "can_delete",
             "citizenship_no",
             "phone",
             "email",
@@ -73,6 +75,7 @@ class ClientSerializer(CorporateSerializer):
 
 
 class CompanyListSerializer(serializers.ModelSerializer):
+    can_delete = serializers.BooleanField(read_only=True)
     owner_id = serializers.IntegerField(read_only=True)
     owner_name = serializers.CharField(source="owner.full_name", read_only=True)
 
@@ -80,6 +83,7 @@ class CompanyListSerializer(serializers.ModelSerializer):
         model = Company
         fields = (
             "id",
+            "can_delete",
             "owner_id",
             "owner_name",
             "registered_name",
@@ -96,6 +100,7 @@ class CompanyListSerializer(serializers.ModelSerializer):
 
 
 class CompanySerializer(CorporateSerializer):
+    can_delete = serializers.BooleanField(read_only=True, default=True)
     owner_id = LiveRelatedField(source="owner", queryset=Client.objects.all())
     owner_name = serializers.CharField(source="owner.full_name", read_only=True)
 
@@ -103,6 +108,7 @@ class CompanySerializer(CorporateSerializer):
         model = Company
         fields: tuple[str, ...] = (
             *AUDIT_FIELDS,
+            "can_delete",
             "owner_id",
             "owner_name",
             "registered_name",

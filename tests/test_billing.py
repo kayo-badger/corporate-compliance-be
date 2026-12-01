@@ -128,6 +128,9 @@ class BillingTests(TenantAPITestCase):
         bill = self.post(BILLS, self.draft, 201)
         self.assertEqual(self.client.delete(company_url).status_code, 409)
         self.post(f"{BILLS}/{bill['id']}/void", {"reason": "Correction"}, 200)
+        service_url = f"{INTERNAL}/catalog/services/{self.service.pk}"
+        assert self.client.get(service_url).json()["canDelete"] is False
+        assert self.client.delete(service_url).status_code == 409
         self.assertEqual(self.client.delete(company_url).status_code, 409)
         self.assertEqual(self.client.get(company_url).status_code, 200)
 

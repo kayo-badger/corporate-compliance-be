@@ -7,12 +7,16 @@ from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 from django_tenants.utils import schema_context
 
+from src.billing.models import CompanyDiscount
 from src.catalog.models import Service, ServiceCategory
 from src.communications.models import Interaction
 from src.crm.models import (
     Client,
     Company,
+    CompanyLicence,
     CompanyLocation,
+    CompanyNote,
+    CompanyStakeholder,
     District,
 )
 from src.engagements.models import Engagement
@@ -365,18 +369,40 @@ class CorporateAPITests(TenantAPITestCase):
         )
 
     def test_archived_references_are_rejected_for_new_writes(self):
-        self.contact.is_archived = True
-        self.contact.save()
+        client = Client.objects.create(
+            full_name="Unused client", phone="9800000000", created_by=self.admin
+        )
+        url = f"{CRM}/clients/{client.pk}"
+        assert self.client.get(url).json()["canDelete"] is True
+        assert self.client.delete(url).status_code == 204
         result = self.client.post(
             f"{CRM}/companies",
-            {"ownerId": self.contact.pk, "registeredName": "Invalid parent", "companyType": "NGO"},
+            {"ownerId": client.pk, "registeredName": "Invalid parent", "companyType": "NGO"},
             format="json",
         )
         assert result.status_code == 400
-        assert self.client.get(f"{CRM}/clients/{self.contact.pk}").status_code == 404
+        assert self.client.get(url).status_code == 404
 
-    def test_client_archive_protects_existing_companies(self):
-        assert self.client.delete(f"{CRM}/clients/{self.contact.pk}").status_code == 409
+    def test_client_delete_protects_all_linked_records(self):
+        for model, fields in (
+            (Company, {"registered_name": "Owned company", "company_type": "NGO"}),
+            (CompanyStakeholder, {"company": self.company, "role": "DIRECTOR"}),
+            (Interaction, {"channel": "CALL", "subject": "Review"}),
+        ):
+            with self.subTest(dependency=model.__name__):
+                client = Client.objects.create(
+                    full_name="Linked client", phone="9800000000", created_by=self.admin
+                )
+                parent = {"owner": client} if model is Company else {"client": client}
+                linked = model.objects.create(created_by=self.admin, **parent, **fields)
+                url = f"{CRM}/clients/{client.pk}"
+                listing = self.client.get(f"{CRM}/clients", {"id": client.pk}).json()
+                assert listing["results"][0]["canDelete"] is False
+                assert self.client.delete(url).status_code == 409
+                linked.is_archived = True
+                linked.save()
+                assert self.client.get(url).json()["canDelete"] is False
+                assert self.client.delete(url).status_code == 409
 
     def test_catalogue_fee_validation_uses_the_effective_patch_state(self):
         invalid = self.client.patch(
@@ -495,14 +521,54 @@ class CorporateAPITests(TenantAPITestCase):
         self.patch(f"{ENGAGEMENTS}{record['id']}", {"status": "CANCELLED"})
         assert self.client.delete(url).status_code == 409
         assert self.client.delete(f"{ENGAGEMENTS}{record['id']}").status_code == 204
+        service_url = f"{CATALOG}/services/{self.service.pk}"
+        assert self.client.get(service_url).json()["canDelete"] is False
+        assert self.client.delete(service_url).status_code == 409
         assert self.client.delete(url).status_code == 409
         assert self.client.get(url).status_code == 200
         self.company.is_archived = True
         with self.assertRaises(ValidationError):
             self.company.save()
 
-    def test_company_without_bills_or_engagements_can_be_archived(self):
+    def test_company_with_only_its_own_tax_number_can_be_archived(self):
         url = f"{CRM}/companies/{self.company.pk}"
+        self.patch(url, {"pan": "123456789"})
+        assert self.client.get(url).json()["canDelete"] is True
+        listing = self.client.get(f"{CRM}/companies", {"id": self.company.pk}).json()
+        assert listing["results"][0]["canDelete"] is True
+        assert self.client.delete(url).status_code == 204
+        assert self.client.get(url).status_code == 404
+
+    def test_company_list_detail_and_delete_agree_for_each_profile_dependency(self):
+        for model, fields in (
+            (CompanyLocation, {"municipality_ward": "Ward 1"}),
+            (CompanyLicence, {"name": "Trading", "number": "A1"}),
+            (CompanyStakeholder, {"client": self.contact, "role": "DIRECTOR"}),
+            (CompanyNote, {"content": "Filing details"}),
+            (CompanyDiscount, {"type": "FIXED", "value": 5}),
+        ):
+            with self.subTest(dependency=model.__name__):
+                company = Company.objects.create(
+                    owner=self.contact,
+                    registered_name=model.__name__,
+                    company_type="NGO",
+                    created_by=self.admin,
+                )
+                record = model.objects.create(company=company, created_by=self.admin, **fields)
+                url = f"{CRM}/companies/{company.pk}"
+                listing = self.client.get(f"{CRM}/companies", {"id": company.pk}).json()
+                assert listing["results"][0]["canDelete"] is False
+                assert self.client.get(url).json()["canDelete"] is False
+                assert self.client.delete(url).status_code == 409
+                record.is_archived = True
+                record.save()
+                assert self.client.get(f"{url}/profile").json()["canDelete"] is False
+                assert self.client.delete(url).status_code == 409
+
+    def test_unreferenced_service_can_be_deleted(self):
+        listing = self.client.get(f"{CATALOG}/services", {"id": self.service.pk}).json()
+        assert listing["results"][0]["canDelete"] is True
+        url = f"{CATALOG}/services/{self.service.pk}"
         assert self.client.delete(url).status_code == 204
         assert self.client.get(url).status_code == 404
 
@@ -538,6 +604,9 @@ class CorporateAPITests(TenantAPITestCase):
             {"status": "APPROVED", "description": "Approved after review"},
         )
         assert approved["status"] == "APPROVED"
+        service_url = f"{CATALOG}/services/{self.service.pk}"
+        assert self.client.get(service_url).json()["canDelete"] is False
+        assert self.client.delete(service_url).status_code == 409
         interaction = self.post(
             f"{COMMS}/interactions",
             {

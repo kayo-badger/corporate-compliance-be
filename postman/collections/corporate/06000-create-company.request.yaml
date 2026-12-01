@@ -18,4 +18,6 @@ scripts:
   language: text/javascript
   code: 'pm.test("HTTP 201", () => pm.response.to.have.status(201));
 
+    pm.test("New company can be deleted", () => pm.expect(pm.response.json().canDelete).to.be.true);
+
     if (pm.response.code === 201) pm.collectionVariables.set("companyId", pm.response.json().id);'

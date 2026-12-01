@@ -1,5 +1,5 @@
 $kind: http-request
-name: Delete service
+name: Protect service with retained history
 order: 36000
 method: DELETE
 url: '{{baseUrl}}/catalog/services/{{serviceId}}'
@@ -9,4 +9,4 @@ headers:
 scripts:
 - type: afterResponse
   language: text/javascript
-  code: pm.test("HTTP 204", () => pm.response.to.have.status(204));
+  code: pm.test("HTTP 409", () => pm.response.to.have.status(409));

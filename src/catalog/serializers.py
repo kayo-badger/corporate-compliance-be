@@ -19,6 +19,8 @@ class ServiceCategorySerializer(CorporateSerializer):
 
 
 class ServiceSerializer(CorporateSerializer):
+    # Newly created services have no dependencies. Existing rows are annotated by the view.
+    can_delete = serializers.BooleanField(read_only=True, default=True)
     category_id = LiveRelatedField(source="category", queryset=ServiceCategory.objects.all())
     category = CategoryBriefSerializer(read_only=True)
 
@@ -31,6 +33,7 @@ class ServiceSerializer(CorporateSerializer):
             "category",
             "description",
             "status",
+            "can_delete",
             "fee_type",
             "firm_fee",
             "currency",

@@ -25,7 +25,7 @@ class ServiceCategoryViewSet(CorporateViewSet):
 
 
 class ServiceViewSet(CorporateViewSet):
-    queryset = Service.objects.select_related("category")
+    queryset = Service.with_delete_eligibility().select_related("category")
     serializer_class = ServiceSerializer
     permission_resource = "service"
     filterset_class = ServiceFilter
@@ -34,12 +34,9 @@ class ServiceViewSet(CorporateViewSet):
     ordering = ("sort_order", "name", "id")
 
     def check_archive(self, instance):
-        if instance.engagements.filter(
-            is_archived=False, status__in=["PENDING", "IN_PROGRESS"]
-        ).exists():
-            raise Conflict("Complete or cancel this service's open engagements first.")
-        if instance.enquiries.filter(is_archived=False).exclude(status="APPROVED").exists():
-            raise Conflict("Resolve this service's enquiries before deleting it.")
+        # Recheck after acquiring the service lock in case a dependency just committed.
+        if instance.deletion_blocked():
+            raise Conflict(instance.delete_conflict)
 
     def _set_status(self, state):
         service = self.get_object()
