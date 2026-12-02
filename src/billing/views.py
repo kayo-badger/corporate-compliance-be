@@ -49,6 +49,10 @@ class SearchFilters(s.Serializer):
     search = s.CharField(max_length=200, required=False, allow_blank=True)
 
 
+class SummaryFilters(s.Serializer):
+    period = s.ChoiceField(choices=("today", "week", "month", "year", "total"), default="total")
+
+
 class BillFilters(SearchFilters):
     company_id = s.IntegerField(min_value=1, required=False)
     status = s.ChoiceField(choices=STATUSES, required=False)
@@ -158,10 +162,11 @@ class BillViewSet(GenericViewSet):
         amounts = services.prepare_bill(validated(BillInput, request.data))[-1]
         return Response(Amounts(amounts).data)
 
-    @extend_schema(responses=SummaryOutput)
+    @extend_schema(parameters=[SummaryFilters], responses=SummaryOutput)
     @action(detail=False, pagination_class=None)
     def summary(self, request):
-        return Response(SummaryOutput(services.summary()).data)
+        filters = validated(SummaryFilters, request.query_params.dict())
+        return Response(SummaryOutput(services.summary(**filters)).data)
 
     @extend_schema(request=PaymentInput, responses=BillOutput)
     @action(detail=True, methods=["post"])

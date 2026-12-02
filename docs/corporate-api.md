@@ -264,7 +264,7 @@ or `update_company_bill`.
 | --- | --- | --- |
 | GET | `/billing/bills` | Filter by companyId, status, fromDate, toDate or search. Search matches bill number, company or client. Dates filter the issue date. Supports limit/offset. |
 | GET | `/billing/bills/{id}` | Issuer and recipient snapshots, line items, discounts, totals, payments and balance. |
-| GET | `/billing/bills/summary` | Receivables and overdue balances across the workspace, excluding void bills. |
+| GET | `/billing/bills/summary` | Receivables and overdue balances; optional period=today, week, month, year or total (default). Excludes draft, void and archived bills. |
 | POST | `/billing/bills/preview` | Calculate the bill using the submitted fees and line discounts. Requires add_company_bill. |
 | POST | `/billing/bills` | Issue the bill. Returns 201 on creation and 200 on an identical retry. Requires add_company_bill. |
 | POST | `/billing/bills/{id}/issue` | Issue the existing draft with prices for the missing lines (older single-service drafts take `firmFee` and `govtFee` in NPR). Uses the workspace date. Requires add_company_bill. An already issued bill returns 409. |
@@ -272,6 +272,18 @@ or `update_company_bill`.
 | POST | `/billing/bills/{id}/payments` | Record a payment. Requires update_company_bill. |
 | POST | `/billing/bills/{id}/void` | Void an unpaid bill with a reason. Requires update_company_bill. |
 | GET | `/billing/bills/options/companies`, `/billing/bills/options/services` | Search up to 30 live companies or active NPR services. |
+
+Summary periods select bills by `issueDate` using the workspace's Asia/Kathmandu
+date. Week starts Monday; month and year use Gregorian calendar boundaries. Each
+bounded period includes its first date through today. `total` (also used when
+omitted) has no date restriction. Unknown or blank periods return HTTP 400.
+All summary fields use the same selected bills: `collected` is their current
+recorded `paidAmount`, `outstanding` is their total less that amount, and discounts
+include both standing and extra discounts. Overdue counts and amounts use current
+unpaid balances with due dates before today. Payments on older bills do not enter
+a newer issue-date cohort. The dashboard defaults to Today and calculates
+collection rate as `collected / billed * 100`, or zero when billed is zero.
+Summary aggregation does not join bill lines or payments, avoiding duplicated sums.
 
 For standalone API integrations, preview and bill creation take the same payload. The workspace UI creates bills through engagements. Standalone bills default their issue date to today and estimate the due date from the issue date when all lines have service estimates. A line can use a catalogue
 serviceId or a custom description. Fees are per unit. Discounts reduce firm fees

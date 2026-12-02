@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 from uuid import uuid4
@@ -68,6 +68,116 @@ class BillingTests(TenantAPITestCase):
         r = self.client.post(path, data, format="json")
         assert r.status_code == expected, r.data
         return r.json()
+
+    def summary_bill(self, issued, due=None):
+        return self.post(
+            BILLS,
+            {
+                **self.draft,
+                "requestKey": str(uuid4()),
+                "issueDate": str(issued),
+                "dueDate": str(due) if due else None,
+                "taxRate": 0,
+                "items": [
+                    {
+                        "description": "Filing",
+                        "quantity": 1,
+                        "firmFee": "60.25",
+                        "govtFee": 0,
+                        "discountAmount": "10.25",
+                    },
+                    {"description": "Courier", "quantity": 1, "firmFee": "40.25", "govtFee": 0},
+                ],
+            },
+            201,
+        )
+
+    @patch("src.billing.services.timezone.localdate", return_value=date(2026, 3, 4))
+    def test_summary_periods_reconcile_without_multiplying_lines_or_payments(self, _today):
+        today = date(2026, 3, 4)
+        issued = [today, date(2026, 3, 2), date(2026, 3, 1), date(2026, 1, 1), date(2025, 12, 31)]
+        bills = [self.summary_bill(day, day) for day in issued]
+        for bill, amounts in zip(
+            bills, [("10.10", "20.15"), ("90.25",), ("15.50",), (), ()], strict=True
+        ):
+            for amount in amounts:
+                self.post(
+                    f"{BILLS}/{bill['id']}/payments",
+                    {
+                        **self.payment,
+                        "requestKey": str(uuid4()),
+                        "paidOn": str(today),
+                        "amount": amount,
+                    },
+                    200,
+                )
+        # All bills have two lines and identical totals. Neither joins nor DISTINCT sums are valid.
+        for period, count, collected, overdue_count, overdue_amount, unpaid in [
+            ("today", 1, "30.25", 0, "0", 1),
+            ("week", 2, "120.50", 0, "0", 1),
+            ("month", 3, "136.00", 1, "74.75", 2),
+            ("year", 4, "136.00", 2, "165.00", 3),
+            ("total", 5, "136.00", 3, "255.25", 4),
+        ]:
+            with self.subTest(period=period):
+                response = self.client.get(BILLS + "/summary", {"period": period})
+                assert response.status_code == 200
+                totals = response.json()
+                billed = Decimal("90.25") * count
+                assert totals == {
+                    "billCount": count,
+                    "billed": float(billed),
+                    "collected": float(collected),
+                    "outstanding": float(billed - Decimal(collected)),
+                    "discounts": float(Decimal("10.25") * count),
+                    "unpaidCount": unpaid,
+                    "overdueCount": overdue_count,
+                    "overdueAmount": float(overdue_amount),
+                }
+        assert (
+            self.client.get(BILLS + "/summary").json()
+            == self.client.get(BILLS + "/summary", {"period": "total"}).json()
+        )
+
+    def test_summary_empty_exclusions_and_invalid_periods(self):
+        today = timezone.localdate()
+        void = self.summary_bill(today)
+        self.post(f"{BILLS}/{void['id']}/void", {"reason": "Duplicate"}, 200)
+        archived = Bill.objects.get(pk=self.summary_bill(today)["id"])
+        archived.is_archived, archived.updated_by = True, self.admin
+        archived.save()
+        self.post(ENGAGEMENTS, {"companyId": self.company.pk, "serviceId": self.service.pk}, 201)
+        assert Bill.objects.filter(is_draft=True).exists()
+        for period in ("today", "week", "month", "year", "total"):
+            totals = self.client.get(BILLS + "/summary", {"period": period})
+            assert totals.status_code == 200
+            assert set(totals.json().values()) == {0}
+        for period in ("", "yesterday", "TODAY"):
+            response = self.client.get(BILLS + "/summary", {"period": period})
+            assert response.status_code == 400 and "period" in response.json()
+
+    def test_summary_uses_kathmandu_midnight_and_calendar_boundaries(self):
+        self.summary_bill(date(2025, 12, 31))
+        self.summary_bill(date(2026, 1, 1))
+        # Still December 31 in UTC, already January 1 in Kathmandu.
+        with patch(
+            "django.utils.timezone.now", return_value=datetime(2025, 12, 31, 18, 15, tzinfo=UTC)
+        ):
+            for period, count in [
+                ("today", 1),
+                ("week", 2),
+                ("month", 1),
+                ("year", 1),
+                ("total", 2),
+            ]:
+                response = self.client.get(BILLS + "/summary", {"period": period})
+                assert response.status_code == 200
+                assert response.json()["billCount"] == count
+        # An issue date after the selected 'today' must not enter a bounded period.
+        with patch(
+            "django.utils.timezone.now", return_value=datetime(2025, 12, 31, 18, 14, tzinfo=UTC)
+        ):
+            assert self.client.get(BILLS + "/summary", {"period": "today"}).json()["billCount"] == 1
 
     def test_billing_for_service_without_category(self):
         self.service.category = None
@@ -568,12 +678,14 @@ class BillingTests(TenantAPITestCase):
         user = self.make_user("clerk", role.codename)
         self.authenticate(user.username)
         assert self.client.get(BILLS).status_code == 403
+        assert self.client.get(BILLS + "/summary", {"period": "today"}).status_code == 403
 
         def grant(code):
             role.permissions.set([Permission.objects.get(codename=code)])
 
         grant("view_company_bill")
         assert self.client.get(url).status_code == 200
+        assert self.client.get(BILLS + "/summary", {"period": "total"}).json()["billCount"] == 1
         self.post(BILLS, self.draft, 403)
         self.post(url + "/payments", self.payment, 403)
         assert self.client.get(BILLS + "/options/companies").status_code == 200
@@ -601,6 +713,10 @@ class BillingTests(TenantAPITestCase):
             assert self.client.get(BILLS, HTTP_HOST=host).status_code == 401
             self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
             assert self.client.get(BILLS, HTTP_HOST=host).json()["count"] == 0
+            for period in ("today", "week", "month", "year", "total"):
+                response = self.client.get(BILLS + "/summary", {"period": period}, HTTP_HOST=host)
+                assert response.status_code == 200
+                assert set(response.json().values()) == {0}
             assert self.client.get(f"{BILLS}/{bill['id']}", HTTP_HOST=host).status_code == 404
             assert (
                 self.client.post(

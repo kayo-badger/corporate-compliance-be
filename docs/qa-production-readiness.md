@@ -55,6 +55,29 @@ Company archive tests cover companies with bills or engagements, including histo
 
 ## Checks completed
 
+Dashboard billing period verification on 2026-12-03:
+
+- The dashboard replaces the four record cards with Today, This Week, This Month,
+  This Year and Total; Today is the default. These select one issue-date cohort
+  for all four billing cards and the collection rate.
+- PostgreSQL regression suite: 158 tests and 20 subtests passed. Billing coverage
+  includes exact decimal sums, multiple lines and split payments without duplicate
+  totals, inclusive period starts, Kathmandu midnight and year rollover, current
+  overdue balances, empty periods, draft/void/archive exclusions, invalid periods,
+  permission checks and cross-tenant summary isolation.
+- Django system checks, migration drift check, migration plan against the isolated
+  test database and Ruff passed; no model changes or pending migrations.
+- Frontend production build and ESLint passed. Isolated Chrome checks with API
+  fixtures verified all five filters and rates, default and mandatory selection,
+  clearing previous-period figures while loading, zero totals, retry after an
+  error and desktop/phone layout. PostgreSQL tests verify aggregation separately.
+- Corporate Postman collection lint: 52 requests, no errors or warnings. The
+  added Today summary request checks that billed, collected and outstanding
+  reconcile; this request was linted, not run over live HTTP in this check.
+- OpenAPI validation completed with zero errors and one status-enum naming
+  collision warning (`Status0efEnum`); strict fail-on-warning validation reports
+  that warning. The summary contract exposes all five period choices.
+
 Tenant API regression tests cover name casing on creation and rename, audit
 history on an unrelated edit to an imported company, and district uniqueness
 after normalization.

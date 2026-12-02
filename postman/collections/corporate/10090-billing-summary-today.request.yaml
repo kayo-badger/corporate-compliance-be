@@ -1,0 +1,24 @@
+$kind: http-request
+name: Billing summary for today
+order: 10090
+method: GET
+url: '{{baseUrl}}/billing/bills/summary?period=today'
+queryParams:
+  - key: period
+    value: today
+headers:
+  Host: '{{tenantHost}}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      const summary = pm.response.json();
+      pm.test("Selected bill balances reconcile", () => {
+        pm.expect(summary.billed).to.be.a("number").and.at.least(0);
+        pm.expect(summary.collected + summary.outstanding).to.be.closeTo(summary.billed, 0.001);
+        pm.expect(summary.overdueAmount).to.be.at.most(summary.outstanding);
+        pm.expect(summary.overdueCount).to.be.at.most(summary.unpaidCount);
+        pm.expect(summary.unpaidCount).to.be.at.most(summary.billCount);
+        pm.expect(summary.discounts).to.be.a("number").and.at.least(0);
+      });

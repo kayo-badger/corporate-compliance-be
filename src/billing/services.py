@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import uuid4
 
@@ -40,11 +41,23 @@ def bills():
     )
 
 
-def summary():
+def summary(period="total"):
+    today = timezone.localdate()
+    qs = Bill.objects.filter(void_reason="", is_draft=False, is_archived=False)
+    if period != "total":
+        start = {
+            "today": today,
+            "week": today - timedelta(days=today.weekday()),
+            "month": today.replace(day=1),
+            "year": today.replace(month=1, day=1),
+        }[period]
+        qs = qs.filter(issue_date__gte=start, issue_date__lte=today)
     remaining = F("total") - F("paid_amount")
     unpaid = Q(paid_amount__lt=F("total"))
-    overdue = unpaid & Q(due_date__lt=timezone.localdate())
-    return Bill.objects.filter(void_reason="", is_draft=False).aggregate(
+    overdue = unpaid & Q(due_date__lt=today)
+    # Aggregate bill snapshots without joining lines/payments, which would multiply totals.
+    # Collections and balances belong to the same issue-date cohort as billed/discounts.
+    return qs.aggregate(
         bill_count=Count("id"),
         billed=Sum("total", default=0),
         collected=Sum("paid_amount", default=0),
