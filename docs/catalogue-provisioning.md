@@ -85,10 +85,9 @@ Changing a fixture later affects new/missing records, not already customized row
   names. At the user's direction, the NPR 15,000 incorporation entry is kept;
   the NPR 1,000 Registration entry is excluded. All 10 categories remain.
 - Names, Nepali category labels, descriptions, fees and durations are preserved.
-- `Variable` government fees map to `VARIES`. `Free` maps to `FIXED` with a
-  known `0.00` amount; `None` maps to `NONE` with no amount.
-- Billing labels map to existing enum values, such as `One off` → `ONE_OFF`.
-  Hourly pricing retains its null fixed fee; missing optional text becomes empty.
+- Catalogue pricing stores firm fees. Hourly and quoted services have a null
+  fixed fee. Government charges and billing frequency were retired in catalogue
+  migration 0005. Estimated tax is entered when creating an engagement.
 - Decimal fees are stored as strings in fixture JSON to preserve precision.
 - Source `options` and `source` metadata are not additional model fields.
 

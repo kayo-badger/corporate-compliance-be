@@ -64,8 +64,6 @@ class CorporateAPITests(TenantAPITestCase):
             category=self.category,
             fee_type="FIXED",
             firm_fee=Decimal("1000.25"),
-            govt_fee_type="FIXED",
-            govt_fee=Decimal("200.00"),
             created_by=self.admin,
         )
 

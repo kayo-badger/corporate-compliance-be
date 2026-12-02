@@ -23,6 +23,7 @@ from .serializers import (
     Amounts,
     BillInput,
     BillOutput,
+    BillRevisionInput,
     CompanyOption,
     DraftIssueInput,
     PaymentInput,
@@ -67,11 +68,10 @@ class BillFilters(SearchFilters):
 class ServiceOption(s.ModelSerializer):
     category = CategoryBriefSerializer(read_only=True, allow_null=True)
     firm_fee = money_field(allow_null=True)
-    govt_fee = money_field(allow_null=True)
 
     class Meta:
         model = Service
-        fields = ("id", "name", "category", "firm_fee", "govt_fee", "govt_fee_type")
+        fields = ("id", "name", "category", "firm_fee")
 
 
 def validated(serializer, data):
@@ -90,6 +90,7 @@ class BillViewSet(GenericViewSet):
         "summary": READ,
         "create": {"add_company_bill"},
         "issue": {"add_company_bill"},
+        "revise": {"update_company_bill"},
         "preview": {"add_company_bill"},
         "payments": {"update_company_bill"},
         "void": {"update_company_bill"},
@@ -138,6 +139,12 @@ class BillViewSet(GenericViewSet):
         return Response(
             BillOutput(self.get_queryset().get(pk=pk)).data, status=201 if created else 200
         )
+
+    @extend_schema(request=BillRevisionInput, responses=BillOutput)
+    @action(detail=True, methods=["post"])
+    def revise(self, request, pk=None):
+        services.revise_bill(pk, validated(BillRevisionInput, request.data), request.user)
+        return self.retrieve(request, pk)
 
     @extend_schema(request=DraftIssueInput, responses=BillOutput)
     @action(detail=True, methods=["post"])

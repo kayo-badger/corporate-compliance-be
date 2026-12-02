@@ -1,4 +1,4 @@
-"""Issuing a bill freezes prices and identities. Only payments and voids change its balance."""
+"""Tenant-local billing, audited unpaid invoice revisions and payment posting."""
 
 import hashlib
 import json
@@ -33,7 +33,10 @@ def bills():
             output_field=CharField(),
         )
     ).prefetch_related(
-        "items", Prefetch("payments", queryset=Payment.objects.select_related("created_by"))
+        Prefetch(
+            "items", queryset=BillLine.objects.filter(is_archived=False), to_attr="live_items"
+        ),
+        Prefetch("payments", queryset=Payment.objects.select_related("created_by")),
     )
 
 
@@ -72,7 +75,13 @@ def get_company(pk, lock=False):
     return company
 
 
-def prepare_bill(data, lock=False, linked_service_id=None):
+def prepare_bill(
+    data, lock=False, linked_service_ids=(), legacy_draft=False, recorded_discounts=None
+):
+    if data["extra_discount_value"] and not legacy_draft:
+        raise ValidationError(
+            {"extra_discount_value": "Apply discounts to individual service lines."}
+        )
     if data["issue_date"] > timezone.localdate():
         raise ValidationError({"issue_date": "The issue date cannot be in the future."})
     if data["due_date"] and data["due_date"] < data["issue_date"]:
@@ -80,9 +89,9 @@ def prepare_bill(data, lock=False, linked_service_id=None):
     company = get_company(data["company_id"], lock)
     ids = {item["service_id"] for item in data["items"] if item.get("service_id")}
     available = Q(is_archived=False, status="ACTIVE", currency="NPR")
-    if linked_service_id is not None:
+    if linked_service_ids:
         # An existing engagement can still be priced in NPR after a catalogue change.
-        available |= Q(pk=linked_service_id)
+        available |= Q(pk__in=linked_service_ids)
     services = (
         Service.objects.filter(available, pk__in=ids).select_related("category").order_by("pk")
     )
@@ -91,29 +100,39 @@ def prepare_bill(data, lock=False, linked_service_id=None):
     catalog = {service.pk: service for service in services}
     if ids != catalog.keys():
         raise ValidationError({"items": "Select active NPR services in this workspace."})
-    firm = govt = Decimal(0)
+    firm = govt = line_discounts = Decimal(0)
     lines = []
     for item in data["items"]:
         service = catalog.get(item.get("service_id"))
         category_name = service.category.name if service and service.category_id else ""
         lines.append(BillLine(**item, category_name=category_name))
         fee = item["quantity"] * (item["firm_fee"] or 0)
+        discount = item.get("discount_amount", 0)
+        if discount < 0 or discount > fee:
+            raise ValidationError({"items": "Service discount exceeds its line subtotal."})
+        line_discounts += discount
         firm += fee
         govt += item["quantity"] * (item["govt_fee"] or 0)
     extra = discount_amount(data["extra_discount_type"], data["extra_discount_value"], firm)
-    if extra > firm:
+    standing = Decimal(0)
+    if recorded_discounts is not None:
+        standing, extra = recorded_discounts
+    if standing + extra + line_discounts > firm:
         raise ValidationError(
             {"extra_discount_value": "Extra discount exceeds the remaining firm fees."}
         )
-    taxable = firm - extra
-    tax = (taxable * data["tax_rate"] / 100).quantize(CENT, rounding=ROUND_HALF_UP)
+    extra += line_discounts
+    taxable = firm - standing - extra
+    tax = data.get("estimated_tax")
+    if tax is None:
+        tax = (taxable * data["tax_rate"] / 100).quantize(CENT, rounding=ROUND_HALF_UP)
     total = taxable + tax + govt
     if max(firm, govt, total) > MAX_AMOUNT:
         raise ValidationError({"items": "Bill exceeds the supported maximum."})
     amounts = {
         "firm_subtotal": firm,
         "govt_subtotal": govt,
-        "standing_discount": Decimal(0),
+        "standing_discount": standing,
         "extra_discount": extra,
         "taxable_amount": taxable,
         "tax_amount": tax,
@@ -140,13 +159,16 @@ def issue(data, actor, *, engagement=None, draft=False):
             raise Conflict("This bill request key was already used with different details.")
         return existing.pk, False
     company, lines, amounts = prepare_bill(
-        data, lock=True, linked_service_id=engagement.service_id if engagement else None
+        data,
+        lock=True,
+        linked_service_ids=[row["service_id"] for row in data["items"]] if engagement else (),
     )
     if engagement is None and amounts["total"] <= 0:
         raise ValidationError({"items": "A bill must have a positive total."})
     bill = Bill.objects.create(
-        **{k: v for k, v in data.items() if k not in {"items", "company_id"}},
+        **{k: v for k, v in data.items() if k not in {"items", "company_id", "estimated_tax"}},
         **bill_snapshot(company, amounts),
+        uses_estimated_tax="estimated_tax" in data,
         engagement=engagement,
         is_draft=draft,
         request_hash=fingerprint,
@@ -176,41 +198,87 @@ def bill_snapshot(company, amounts):
     )
 
 
-def bill_new_engagement(engagement):
-    service = engagement.service
-    firm = engagement.agreed_fee
-    if service.fee_type == "PASSTHROUGH_ONLY" and firm is None:
-        firm = Decimal(0)
-    govt = Decimal(0) if service.govt_fee_type == "NONE" else service.govt_fee
-    if service.currency != "NPR":
-        # Billing is in NPR. Only intrinsically zero charges need no conversion.
-        firm = None if firm != 0 else firm
-        govt = None if govt != 0 else govt
-    data = {
-        "request_key": uuid4(),
-        "company_id": engagement.company_id,
-        "issue_date": timezone.localdate(),
-        "due_date": None,
-        "items": [
+def service_discount(name, fee, quantity, row):
+    subtotal = (fee or Decimal(0)) * quantity
+    value = row.get("discount_value", 0)
+    discount = discount_amount(row.get("discount_type", "FIXED"), value, subtotal)
+    if (fee is None and value) or discount > subtotal:
+        raise ValidationError(
+            {"items": f"Discount for {name} requires a known fee and cannot exceed its subtotal."}
+        )
+    return discount
+
+
+def price_engagement_lines(rows):
+    ids = [row["service"].pk for row in rows]
+    services = {
+        service.pk: service
+        for service in Service.objects.select_for_update()
+        .filter(pk__in=ids, is_archived=False, status="ACTIVE")
+        .order_by("pk")
+    }
+    if len(services) != len(rows):
+        raise ValidationError({"items": "Choose distinct active services in this workspace."})
+    lines = []
+    for row in rows:
+        service = services[row["service"].pk]
+        fee = service.firm_fee if service.currency == "NPR" else None
+        if service.fee_type == "PASSTHROUGH_ONLY":
+            fee = Decimal(0)
+        if "expected_unit_fee" in row and fee != row["expected_unit_fee"]:
+            raise Conflict(
+                f"The fee for {service.name} changed. Select the service again to review its current price."
+            )
+        discount = service_discount(service.name, fee, row["quantity"], row)
+        lines.append(
+            {
+                "service_id": service.pk,
+                "description": service.name,
+                "quantity": row["quantity"],
+                "firm_fee": fee,
+                "govt_fee": Decimal(0),
+                "discount_amount": discount,
+            }
+        )
+    return lines
+
+
+def bill_new_engagement(engagement, pricing=None):
+    if pricing is None:
+        service = engagement.service
+        firm = engagement.agreed_fee if service.currency == "NPR" else None
+        if service.fee_type == "PASSTHROUGH_ONLY" and firm is None:
+            firm = Decimal(0)
+        items = [
             {
                 "service_id": service.pk,
                 "description": service.name,
                 "quantity": 1,
                 "firm_fee": firm,
-                "govt_fee": govt,
+                "govt_fee": Decimal(0),
             }
-        ],
+        ]
+        pricing = {"items": items}
+    data = {
+        "request_key": uuid4(),
+        "company_id": engagement.company_id,
+        "issue_date": timezone.localdate(),
+        "due_date": None,
         "tax_rate": Decimal(0),
         "extra_discount_type": "FIXED",
         "extra_discount_value": Decimal(0),
+        **pricing,
     }
-    draft = (
-        firm is None
-        or govt is None
-        or service.fee_type in {"QUOTE", "HOURLY"}
-        or (service.fee_type == "FIXED" and firm != service.firm_fee)
-        or (service.fee_type == "PASSTHROUGH_ONLY" and firm != 0)
-    )
+    draft = any(item["firm_fee"] is None for item in data["items"])
+    if "estimated_tax" not in pricing:
+        draft |= (
+            engagement.service.fee_type in {"QUOTE", "HOURLY"}
+            or (
+                engagement.service.fee_type == "FIXED"
+                and engagement.agreed_fee != engagement.service.firm_fee
+            )
+            or (engagement.service.fee_type == "PASSTHROUGH_ONLY" and items[0]["firm_fee"] != 0)
+        )
     issue(data, engagement.created_by, engagement=engagement, draft=draft)
 
 
@@ -219,34 +287,178 @@ def issue_draft(pk, fees, actor):
     bill = locked_bill(pk)
     if not bill.is_draft:
         raise Conflict("This bill has already been issued.")
-    line = bill.items.get()
+    lines = list(bill.current_items)
+    if bill.uses_estimated_tax:
+        updates = {row["id"]: row for row in fees.get("items", [])}
+        if (
+            set(updates) != {line.pk for line in lines if line.firm_fee is None}
+            or "firm_fee" in fees
+        ):
+            raise ValidationError({"items": "Enter a unit fee for each unpriced service."})
+        for line in lines:
+            if line.pk in updates:
+                row = updates[line.pk]
+                line.firm_fee = row["firm_fee"]
+                line.discount_amount = service_discount(
+                    line.description, line.firm_fee, line.quantity, row
+                )
+    else:
+        if len(lines) != 1 or "firm_fee" not in fees or "govt_fee" not in fees:
+            raise ValidationError({"firm_fee": "Enter both fees for this draft."})
+        lines[0].firm_fee, lines[0].govt_fee = fees["firm_fee"], fees["govt_fee"]
     data = {
         "company_id": bill.company_id,
         "issue_date": timezone.localdate(),
-        "due_date": None,
+        "due_date": fees.get("due_date", bill.due_date),
         "items": [
             {
                 "service_id": line.service_id,
                 "description": line.description,
                 "quantity": line.quantity,
-                **fees,
+                "firm_fee": line.firm_fee,
+                "govt_fee": line.govt_fee,
+                "discount_amount": line.discount_amount,
             }
+            for line in lines
         ],
         "tax_rate": bill.tax_rate,
         "extra_discount_type": bill.extra_discount_type,
         "extra_discount_value": bill.extra_discount_value,
     }
-    company, priced_lines, amounts = prepare_bill(
-        data, lock=True, linked_service_id=line.service_id
+    if bill.uses_estimated_tax:
+        data["estimated_tax"] = bill.tax_amount
+    company, _, amounts = prepare_bill(
+        data,
+        lock=True,
+        linked_service_ids=[line.service_id for line in lines],
+        legacy_draft=not bill.uses_estimated_tax,
     )
-    line.firm_fee, line.govt_fee = fees["firm_fee"], fees["govt_fee"]
-    line.category_name = priced_lines[0].category_name
-    line.updated_by = actor
-    line.save()
+    for line in lines:
+        line.updated_by = actor
+        line.save()
     for field, value in bill_snapshot(company, amounts).items():
         setattr(bill, field, value)
+    bill.due_date = data["due_date"]
     bill.issue_date = data["issue_date"]
     bill.is_draft = False
+    bill.updated_by = actor
+    bill.save()
+
+
+def revision_items(rows, existing):
+    retained_ids = [row["id"] for row in rows if "id" in row]
+    if len(retained_ids) != len(set(retained_ids)) or not set(retained_ids) <= existing.keys():
+        raise ValidationError({"items": "Use each current line of this bill only once."})
+    added_ids = [row["service_id"] for row in rows if "service_id" in row]
+    added = Service.objects.filter(
+        pk__in=added_ids, is_archived=False, status="ACTIVE", currency="NPR"
+    ).in_bulk()
+    if set(added_ids) != added.keys():
+        raise ValidationError({"items": "Choose an active NPR service in this workspace."})
+
+    items = []
+    for row in rows:
+        old = existing.get(row.get("id"))
+        service_id = old.service_id if old else row["service_id"]
+        items.append(
+            {
+                "service_id": service_id,
+                "quantity": row["quantity"],
+                "firm_fee": row["firm_fee"],
+                "discount_amount": row["discount_amount"],
+                "description": old.description if old else added[service_id].name,
+                "govt_fee": old.govt_fee if old else Decimal(0),
+            }
+        )
+    retained_services = {existing[i].service_id for i in retained_ids}
+    if len(added_ids) != len(set(added_ids)) or retained_services.intersection(added_ids):
+        raise ValidationError({"items": "Choose each service once and adjust its quantity."})
+    return items, set(retained_ids)
+
+
+def save_revised_lines(bill, actor, rows, priced, existing, retained_ids):
+    for line in existing.values():
+        if line.pk not in retained_ids:
+            line.is_archived = True
+            line.updated_by = actor
+            line.save()
+    for row, line in zip(rows, priced, strict=True):
+        if "id" in row:
+            old = existing[row["id"]]
+            old.quantity, old.firm_fee, old.discount_amount = (
+                line.quantity,
+                line.firm_fee,
+                line.discount_amount,
+            )
+            old.updated_by = actor
+            old.save()
+        else:
+            line.bill, line.created_by = bill, actor
+            line.save()
+
+
+@transaction.atomic
+def revise_bill(pk, data, actor):
+    from src.engagements.models import Engagement
+
+    bill = locked_bill(pk)
+    if (
+        bill.is_draft
+        or bill.void_reason
+        or bill.paid_amount
+        or not bill.balance
+        or bill.payments.exists()
+    ):
+        raise Conflict(
+            "Only issued bills with an outstanding balance and no payments can be edited."
+        )
+    if bill.updated_at != data["updated_at"]:
+        raise Conflict("This bill changed. Reopen it to review the latest amounts.")
+    tax_field = "estimated_tax" if bill.uses_estimated_tax else "tax_rate"
+    if (data.keys() & {"estimated_tax", "tax_rate"}) != {tax_field}:
+        raise ValidationError({tax_field: "Enter the tax for this bill."})
+
+    engagement = (
+        Engagement.objects.select_for_update().get(pk=bill.engagement_id)
+        if bill.engagement_id
+        else None
+    )
+    existing = {line.pk: line for line in bill.current_items}
+    items, retained_ids = revision_items(data["items"], existing)
+    # Historical standing and bill-wide awards stay at their issued monetary amounts.
+    global_discount = bill.extra_discount - sum(line.discount_amount for line in existing.values())
+    _, priced, amounts = prepare_bill(
+        {
+            "company_id": bill.company_id,
+            "issue_date": bill.issue_date,
+            "due_date": bill.due_date,
+            "items": items,
+            "extra_discount_type": "FIXED",
+            "extra_discount_value": 0,
+            "tax_rate": data.get("tax_rate", 0),
+            **({"estimated_tax": data[tax_field]} if bill.uses_estimated_tax else {}),
+        },
+        lock=True,
+        linked_service_ids=[existing[i].service_id for i in retained_ids],
+        recorded_discounts=(bill.standing_discount, global_discount),
+    )
+    if engagement:
+        engagement.check_open_services([item["service_id"] for item in items])
+    elif amounts["total"] <= 0:
+        raise ValidationError({"items": "A standalone bill must have a positive total."})
+
+    save_revised_lines(bill, actor, data["items"], priced, existing, retained_ids)
+    if engagement:
+        primary = bill.current_items.first()
+        engagement.service_id, engagement.agreed_fee = primary.service_id, primary.firm_fee
+        engagement.currency = "NPR"
+        engagement.updated_by = actor
+        engagement.save(
+            update_fields=["service", "agreed_fee", "currency", "updated_at", "updated_by"]
+        )
+    for field, value in amounts.items():
+        setattr(bill, field, value)
+    bill.tax_rate = data.get("tax_rate", bill.tax_rate)
     bill.updated_by = actor
     bill.save()
 

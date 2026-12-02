@@ -83,23 +83,17 @@ class CatalogBootstrapTests(TenantTestCase):
         for record in [*ServiceCategory.objects.all(), *Service.objects.all()]:
             record.full_clean()
 
-    def test_import_preserves_chosen_fee_unicode_options_and_zero_government_fees(self):
+    def test_import_preserves_chosen_fee_unicode_and_delivery_options(self):
         self.create_actor()
         company = Service.objects.get(name__iexact="Company registration")
         assert company.firm_fee == Decimal("15000.00")
         assert company.category.name == "Incorporation & Registration (कम्पनी स्थापना तथा दर्ता)"
-        assert company.govt_fee_type == "VARIES"
-        assert company.govt_fee is None
         assert company.typical_duration_min == 15
         assert company.typical_duration_max == 25
         assert Service.objects.filter(name__iexact="Company registration").count() == 1
-        pan = Service.objects.get(name="PAN Registration")
-        assert pan.govt_fee_type == "FIXED"
-        assert pan.govt_fee == Decimal("0.00")
         assert Service.objects.get(name="Tax Dispute Representation").fee_type == "HOURLY"
         assert Service.objects.get(name="Tax Dispute Representation").firm_fee is None
         assert Service.objects.get(name="Wada Registration").description == ""
-        assert Service.objects.get(name="VAT Return Filing").billing_frequency == "MONTHLY"
 
     def test_seeding_a_service_without_a_category(self):
         with override_settings(CATALOG_AUTO_SEED=False):

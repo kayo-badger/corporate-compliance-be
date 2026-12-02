@@ -2,13 +2,16 @@ import hashlib
 import json
 from datetime import date
 
+from django.contrib.postgres.aggregates import StringAgg
 from django.db import transaction
+from django.db.models import OuterRef, Prefetch, Subquery
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
+from src.billing.models import BillLine
 from src.billing.services import lock_key
 from src.libs.corporate import Conflict, CorporateViewSet, lock_references
 
@@ -23,11 +26,22 @@ from .serializers import (
 
 class EngagementViewSet(CorporateViewSet):
     lookup_value_regex = r"\d+"
-    queryset = Engagement.objects.select_related("company", "service", "assigned_staff")
+    queryset = Engagement.objects.select_related(
+        "company", "service", "assigned_staff", "bill"
+    ).prefetch_related(
+        Prefetch(
+            "bill__items", queryset=BillLine.objects.filter(is_archived=False), to_attr="live_items"
+        )
+    )
     serializer_class = EngagementSerializer
     permission_resource = "company_service"
     filterset_class = EngagementFilter
-    search_fields = ("company__registered_name", "service__name", "assigned_staff__full_name")
+    search_fields = (
+        "company__registered_name",
+        "service__name",
+        "current_service_names",
+        "assigned_staff__full_name",
+    )
     ordering_fields = (
         "id",
         "created_at",
@@ -36,6 +50,18 @@ class EngagementViewSet(CorporateViewSet):
         "priority",
         "board_position",
     )
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.request.query_params.get("search"):
+            descriptions = (
+                BillLine.objects.filter(bill__engagement_id=OuterRef("pk"), is_archived=False)
+                .values("bill_id")
+                .annotate(names=StringAgg("description", delimiter=", "))
+                .values("names")
+            )
+            qs = qs.alias(current_service_names=Subquery(descriptions))
+        return qs
 
     @extend_schema(
         request=EngagementCreateSerializer,
@@ -61,12 +87,13 @@ class EngagementViewSet(CorporateViewSet):
                 if previous.is_archived:
                     raise Conflict("This engagement has already been archived.")
                 return Response(self.get_serializer(previous).data)
-        serializer = self.get_serializer(data=data)
+        serializer = EngagementCreateSerializer(data=data, context=self.get_serializer_context())
         serializer.is_valid(raise_exception=True)
-        serializer.save(created_by=request.user, request_key=key, request_hash=fingerprint)
-        return Response(
-            serializer.data, status=201, headers=self.get_success_headers(serializer.data)
+        engagement = serializer.save(
+            created_by=request.user, request_key=key, request_hash=fingerprint
         )
+        result = self.get_serializer(engagement).data
+        return Response(result, status=201, headers=self.get_success_headers(result))
 
     def perform_update(self, serializer):
         values = dict(serializer.validated_data)

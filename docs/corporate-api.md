@@ -141,9 +141,9 @@ SIX_TO_TWENTY, TWENTY_ONE_TO_FIFTY, FIFTY_ONE_TO_ONE_HUNDRED, ABOVE_ONE_HUNDRED.
 - `/catalog/categories`: required name, optional description; search name/description.
 - `/catalog/services`: requires a name. Omit `categoryId` or send null to create a service without a category.
   On PATCH, omission preserves the current category and null clears it. Filters categoryId, status,
-  feeType, billingFrequency, governmentBody; search name/description/category.
+  feeType, governmentBody; search name/description/category.
   Fields: description, status (ACTIVE default or ARCHIVED), feeType, firmFee,
-  currency, govtFeeType, govtFee, govtFeeNote, billingFrequency, typicalDurationMin,
+  currency, typicalDurationMin,
   typicalDurationMax, typicalDurationUnit, governmentBody, sortOrder.
   The read-only `canDelete` flag is true when no engagement, enquiry or bill line references the service. The caller also needs the delete permission.
 - POST `/catalog/services/{id}/archive` or `/restore`: no body; set catalogue
@@ -154,24 +154,45 @@ SIX_TO_TWENTY, TWENTY_ONE_TO_FIFTY, FIFTY_ONE_TO_ONE_HUNDRED, ABOVE_ONE_HUNDRED.
   by name and ID. Duplicate/missing IDs reject the entire request.
 
 Fee types: FIXED, HOURLY, QUOTE (default), PASSTHROUGH_ONLY. Only FIXED accepts
-firmFee and requires it. Government fee types: NONE (default), FIXED, BY_CAPITAL,
-BY_CLASS, VARIES, PER_ASSESSMENT; only FIXED accepts/requires govtFee. Switching
-types away from FIXED clears an omitted old amount. Fees are nonnegative.
-Billing frequency: ONE_OFF (default), MONTHLY, QUARTERLY, YEARLY, EVERY_7_YEARS.
+firmFee and requires it. Switching away from FIXED clears an omitted old fee.
+The firm fee is nonnegative.
 Duration min/max are positive, ordered, and require DAYS/WEEKS/MONTHS when set.
 Government bodies: OCR, IRD, DOI, DCSI, WARD, SWC, DAO, OTHER, NONE (default).
 Live category/service names are case-insensitively unique.
 
 ```json
-{"name":"Annual compliance","categoryId":1,"feeType":"FIXED","firmFee":"5000.00","currency":"NPR","govtFeeType":"FIXED","govtFee":"1000.00","billingFrequency":"YEARLY"}
+{"name":"Annual compliance","categoryId":1,"feeType":"FIXED","firmFee":"5000.00","currency":"NPR"}
 ```
 
 ## Engagements
 
-Creating an engagement creates one linked single-service bill in the same tenant
-transaction. Supply an optional UUID `requestKey` on POST to replay a successful
-submission with the same payload and account (200). A reused key with a different
-payload returns 409. Updates, board moves and archives preserve the original bill.
+POST `/engagements/` creates one board card and one bill atomically for a company
+and 1–50 distinct active services. Each line uses its catalogue firm fee.
+Send the displayed unit price as optional `expectedUnitFee` (null for an unpriced
+line) to receive 409 if the catalogue price has changed. Quantities are whole numbers from 1 to 10,000. Choose FIXED (NPR) or PERCENTAGE
+for each line. The percentage applies to quantity × unit fee and rounds half up
+to two decimal places. Only the resulting discount amount is stored. Discounts
+cannot exceed the line subtotal. The bill adds `estimatedTax` once, in NPR.
+The optional `dueDate` must be today or later. `extraNotes` allows 2,000 characters.
+
+```json
+{
+  "requestKey": "2329bb77-6e29-4705-af24-bfc061ab53dc",
+  "companyId": 1,
+  "items": [
+    {"serviceId": 3, "quantity": 2, "discountType": "PERCENTAGE", "discountValue": "10"},
+    {"serviceId": 7, "quantity": 1, "discountType": "FIXED", "discountValue": "50.00"}
+  ],
+  "estimatedTax": "125.00",
+  "dueDate": null,
+  "extraNotes": "Send the receipt to accounts."
+}
+```
+
+An identical retry with the same optional UUID and account returns the original
+engagement (200). Reusing that UUID for different details returns 409.
+Workflow updates, board moves and archives preserve the linked bill. Authorized
+billing staff can revise its lines through the unpaid bill revision endpoint.
 
 The board lists cards with `ordering=board_position,start_date,id`. Staff with
 `update_company_service` can POST `/engagements/{id}/reorder` with the column
@@ -181,16 +202,21 @@ relative order of all other cards, including those hidden by filters. Changing
 status resets the card's position in its new column.
 
 Collection `/engagements/` (final slash); individual records `/engagements/{id}`
-(no final slash). Required companyId and serviceId; optional assignedStaffId,
-agreedFee, status, priority, startDate and completedAt. Filters companyId,
-serviceId, assignedStaffId, status and priority. Search company/service/staff name.
+(no final slash). Optional workflow fields include assignedStaffId, status,
+priority, startDate and completedAt. Filters include companyId, serviceId,
+assignedStaffId, status and priority. Service filters and searches match any
+service line on the card. Responses include the linked `billId` (null for an
+older engagement without a bill), all serviceLines, the due date,
+extra notes and estimated tax. The older single-service create payload with
+serviceId and an optional agreedFee remains supported for existing API clients.
 Responses include `assignedStaffName` with the staff member’s name, falling back to their username. Unassigned engagements return null.
 
 Status: PENDING default, IN_PROGRESS, COMPLETED, CANCELLED. Priority: LOW default,
 MEDIUM, HIGH. agreedFee snapshots the service firm fee when omitted; explicit
 null means unquoted. Currency snapshots the service currency and is read-only.
-Catalogue changes do not rewrite agreed fees. companyId/serviceId are immutable;
-create another engagement for another relationship. Only one live PENDING or
+Catalogue changes do not rewrite agreed fees. Engagement PATCH preserves company
+and service identity. An explicit unpaid bill revision updates the linked card’s
+services and its primary service and fee snapshot. Only one live PENDING or
 IN_PROGRESS engagement can exist for each company/service pair.
 
 COMPLETED auto-stamps completedAt when omitted. Explicit completion timestamps
@@ -215,13 +241,14 @@ preserves existing engagements and their ongoing status changes.
 
 ## Billing
 
-Engagement bills expose `engagementId` and use a quantity of one, the current
-workspace date, no due date, zero extra discount and zero tax. Fixed NPR prices
-issue immediately. Quoted or hourly work,
-missing charges, charges needing conversion to NPR and custom fee overrides
-produce a `DRAFT`. Missing line fees are null. Drafts are excluded from summary
-totals and cannot accept payments. A zero-fee engagement can have a
-zero balance. Existing engagements are not billed retroactively.
+Engagement bills expose `engagementId`. Bills with known NPR fees are issued on
+the workspace date. If any line needs a quote or currency conversion, the whole
+bill stays in DRAFT. Known prices and discounts are frozen. Billing staff issue
+that same draft by providing a unit fee for each missing line, for example
+`{"items":[{"id":18,"firmFee":"1250.00","discountValue":"50.00"}]}`.
+Use the bill-line ID from the draft. A due date that has passed can be updated
+on issue. Drafts are excluded from receivables and cannot accept payments.
+Earlier single-service drafts retain their original pricing workflow.
 
 All routes below use the tenant API base. Bills are denominated in NPR.
 The billing directory accepts any of `view_company_bill`, `add_company_bill`,
@@ -232,14 +259,15 @@ or `update_company_bill`.
 | GET | `/billing/bills` | Filter by companyId, status, fromDate, toDate or search. Search matches bill number, company or client. Dates filter the issue date. Supports limit/offset. |
 | GET | `/billing/bills/{id}` | Issuer and recipient snapshots, line items, discounts, totals, payments and balance. |
 | GET | `/billing/bills/summary` | Receivables and overdue balances across the workspace, excluding void bills. |
-| POST | `/billing/bills/preview` | Calculate the bill using the submitted fees and per-bill discount. Requires add_company_bill. |
+| POST | `/billing/bills/preview` | Calculate the bill using the submitted fees and line discounts. Requires add_company_bill. |
 | POST | `/billing/bills` | Issue the bill. Returns 201 on creation and 200 on an identical retry. Requires add_company_bill. |
-| POST | `/billing/bills/{id}/issue` | Issue the existing draft with `firmFee` and `govtFee` in NPR. Uses the workspace date. Requires add_company_bill. An already issued bill returns 409. |
+| POST | `/billing/bills/{id}/issue` | Issue the existing draft with prices for the missing lines (older single-service drafts take `firmFee` and `govtFee` in NPR). Uses the workspace date. Requires add_company_bill. An already issued bill returns 409. |
+| POST | `/billing/bills/{id}/revise` | Revise an unpaid issued bill. Requires update_company_bill. |
 | POST | `/billing/bills/{id}/payments` | Record a payment. Requires update_company_bill. |
 | POST | `/billing/bills/{id}/void` | Void an unpaid bill with a reason. Requires update_company_bill. |
 | GET | `/billing/bills/options/companies`, `/billing/bills/options/services` | Search up to 30 live companies or active NPR services. |
 
-The preview and issue endpoints take the same payload. A line can use a catalogue
+For standalone API integrations, preview and bill creation take the same payload. The workspace UI creates bills through engagements. A line can use a catalogue
 serviceId or a custom description. Fees are per unit. Discounts reduce firm fees
 first, then VAT applies to the remaining firm fees. Government fees pass through
 at face value. Amounts use two decimal places with half-up rounding.
@@ -249,12 +277,34 @@ at face value. Amounts use two decimal places with half-up rounding.
   "requestKey": "12697428-b355-47a7-826a-ac4838b78fdc",
   "companyId": 1,
   "issueDate": "2026-11-30",
-  "items": [{"description":"Annual filing","quantity":1,"firmFee":1000,"govtFee":100}],
-  "extraDiscountType": "FIXED",
-  "extraDiscountValue": 50,
+  "items": [{"description":"Annual filing","quantity":1,"firmFee":1000,"govtFee":100,"discountAmount":"50.00"}],
   "taxRate": 13
 }
 ```
+
+To revise a bill, send its latest `updatedAt` and all current lines. Reference
+a retained line by its bill-line `id`, or add an active NPR catalogue service
+by `serviceId`. Omitted lines are archived. Each line takes quantity, a unit
+firm fee and one monetary discount. Use `estimatedTax` for manual-tax bills
+or `taxRate` for historical rate-based bills. Existing government fee rates
+and previously recorded bill-wide discount amounts are preserved. For example:
+
+```json
+{
+  "updatedAt": "2026-12-02T12:00:00.123456Z",
+  "items": [
+    {"id": 18, "quantity": 2, "firmFee": "500.00", "discountAmount": "50.00"},
+    {"serviceId": 12, "quantity": 1, "firmFee": "100.00", "discountAmount": "0.00"}
+  ],
+  "estimatedTax": "125.00"
+}
+```
+
+The server recalculates the balance and updates the linked engagement's services
+in the same transaction. A stale version, a posted payment, a settled balance,
+a void or a draft returns 409. An overdue bill with zero payments is eligible.
+The invoice number, original issuer and recipient are preserved. The bill
+and its lines retain attributed history.
 
 Payments take a fresh UUID requestKey, amount, paidOn, method and optional reference
 and notes. Reuse the same key when retrying the same submission. Overpayments and
@@ -262,9 +312,7 @@ conflicting key reuse return 409. A posted payment prevents voiding. An open bil
 past its due date is OVERDUE, including after a partial payment. Issue and payment
 dates use the workspace application's Asia/Kathmandu calendar.
 
-New bills and drafts issued after retirement use only the per-bill discount. Historical bills
-retain any standing discount recorded when issued. All issued bills
-preserve the company, issuer, fees, discount amounts and tax used at issue time.
+New discounts belong to individual service lines. Historical bills retain previously recorded discounts. Issued amounts change only through an explicit unpaid revision.
 Workspaces without organization details print their tenant name.
 
 ## Archiving and audit

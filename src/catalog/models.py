@@ -54,20 +54,6 @@ class Service(CorporateRecord):
         default="NPR",
         validators=[RegexValidator(r"^[A-Z]{3}$", "Use a three-letter uppercase currency code.")],
     )
-    govt_fee_type = models.CharField(
-        max_length=30,
-        choices=choices("NONE", "FIXED", "BY_CAPITAL", "BY_CLASS", "VARIES", "PER_ASSESSMENT"),
-        default="NONE",
-    )
-    govt_fee = models.DecimalField(
-        max_digits=14, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)]
-    )
-    govt_fee_note = models.CharField(max_length=500, blank=True)
-    billing_frequency = models.CharField(
-        max_length=30,
-        choices=choices("ONE_OFF", "MONTHLY", "QUARTERLY", "YEARLY", "EVERY_7_YEARS"),
-        default="ONE_OFF",
-    )
     typical_duration_min = models.PositiveIntegerField(
         null=True, blank=True, validators=[MinValueValidator(1)]
     )
@@ -96,9 +82,6 @@ class Service(CorporateRecord):
                 condition=nonnegative("firm_fee"), name="catalog_firm_fee_nonnegative"
             ),
             models.CheckConstraint(
-                condition=nonnegative("govt_fee"), name="catalog_govt_fee_nonnegative"
-            ),
-            models.CheckConstraint(
                 condition=models.Q(typical_duration_min__isnull=True)
                 | models.Q(typical_duration_max__isnull=True)
                 | models.Q(typical_duration_max__gte=models.F("typical_duration_min")),
@@ -109,13 +92,6 @@ class Service(CorporateRecord):
                     models.Q(fee_type="FIXED", firm_fee__isnull=False) | ~models.Q(fee_type="FIXED")
                 ),
                 name="catalog_fixed_fee_required",
-            ),
-            models.CheckConstraint(
-                condition=(
-                    models.Q(govt_fee_type="FIXED", govt_fee__isnull=False)
-                    | ~models.Q(govt_fee_type="FIXED")
-                ),
-                name="catalog_fixed_govt_required",
             ),
         )
 
@@ -148,10 +124,6 @@ class Service(CorporateRecord):
             errors["firm_fee"] = "A fixed firm fee is required."
         if self.fee_type != "FIXED" and self.firm_fee is not None:
             errors["firm_fee"] = "Firm fee must be empty unless the fee type is FIXED."
-        if self.govt_fee_type == "FIXED" and self.govt_fee is None:
-            errors["govt_fee"] = "A fixed government fee is required."
-        if self.govt_fee_type != "FIXED" and self.govt_fee is not None:
-            errors["govt_fee"] = "Government fee must be empty unless its type is FIXED."
         if (
             self.typical_duration_min is not None
             and self.typical_duration_max is not None

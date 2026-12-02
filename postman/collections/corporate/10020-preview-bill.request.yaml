@@ -8,12 +8,23 @@ headers:
   Content-Type: application/json
 body:
   type: json
-  content: "{\n  \"requestKey\": \"{{billKey}}\",\n  \"companyId\": \"{{companyId}}\"\
-    ,\n  \"issueDate\": \"{{billDate}}\",\n  \"items\": [\n    {\n      \"serviceId\"\
-    : \"{{serviceId}}\",\n      \"description\": \"Filing\",\n      \"quantity\":\
-    \ 2,\n      \"firmFee\": \"100.25\",\n      \"govtFee\": \"10.00\"\n    }\n  ],\n\
-    \  \"extraDiscountType\": \"FIXED\",\n  \"extraDiscountValue\": \"0.45\",\n  \"\
-    taxRate\": 13\n}"
+  content: |-
+    {
+      "requestKey": "{{billKey}}",
+      "companyId": "{{companyId}}",
+      "issueDate": "{{billDate}}",
+      "items": [
+        {
+          "serviceId": "{{serviceId}}",
+          "description": "Filing",
+          "quantity": 2,
+          "firmFee": "100.25",
+          "govtFee": "10.00",
+          "discountAmount": "0.45"
+        }
+      ],
+      "taxRate": 13
+    }
 scripts:
 - type: afterResponse
   language: text/javascript

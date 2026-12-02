@@ -48,11 +48,12 @@ class BillingTests(TenantAPITestCase):
                     "quantity": 2,
                     "firmFee": "100.25",
                     "govtFee": 10,
+                    "discountAmount": "0.45",
                 },
                 {"description": "Courier", "quantity": 1, "firmFee": 10, "govtFee": 0},
             ],
             "extraDiscountType": "FIXED",
-            "extraDiscountValue": "0.45",
+            "extraDiscountValue": "0",
             "taxRate": 13,
         }
         self.payment = {
@@ -74,6 +75,202 @@ class BillingTests(TenantAPITestCase):
         bill = self.post(BILLS, self.draft, 201)
         assert bill["amounts"]["standingDiscount"] == 0
         assert bill["items"][0]["categoryName"] == ""
+
+    def test_engagement_service_lines_and_manual_tax(self):
+        first = self.service
+        first.fee_type, first.firm_fee = "FIXED", Decimal("33.35")
+        first.save()
+        second = Service.objects.create(
+            name="Renewal", fee_type="FIXED", firm_fee=100, created_by=self.admin
+        )
+        payload = {
+            "companyId": self.company.pk,
+            "requestKey": str(uuid4()),
+            "items": [
+                {
+                    "serviceId": first.pk,
+                    "quantity": 3,
+                    "discountType": "PERCENTAGE",
+                    "discountValue": 10,
+                },
+                {"serviceId": second.pk, "quantity": 2, "discountValue": 15},
+            ],
+            "estimatedTax": "25.01",
+            "dueDate": str(timezone.localdate()),
+            "extraNotes": "Deposit included",
+        }
+        stale = [{**payload["items"][0], "expectedUnitFee": "30.00"}, payload["items"][1]]
+        self.post(ENGAGEMENTS, {**payload, "items": stale}, 409)
+        assert not Engagement.objects.exists() and not Bill.objects.exists()
+        row = self.post(ENGAGEMENTS, payload, 201)
+        assert self.post(ENGAGEMENTS, payload, 200)["id"] == row["id"]
+        assert len(row["serviceLines"]) == 2 and second.name in row["serviceName"]
+        bill = self.client.get(BILLS).json()["results"][0]
+        assert row["billId"] == bill["id"]
+        assert self.client.get(ENGAGEMENTS).json()["results"][0]["billId"] == bill["id"]
+        assert bill["usesEstimatedTax"] and bill["amounts"]["total"] == 300.05
+        assert [item["discountAmount"] for item in bill["items"]] == [10.01, 15]
+        assert bill["amounts"]["extraDiscount"] == 25.01 and bill["amounts"]["taxAmount"] == 25.01
+        assert bill["notes"] == payload["extraNotes"] and bill["dueDate"] == payload["dueDate"]
+        assert self.client.get(ENGAGEMENTS, {"serviceId": second.pk}).json()["count"] == 1
+        self.post(ENGAGEMENTS, {"companyId": self.company.pk, "serviceId": second.pk}, 400)
+        assert Bill.objects.count() == Engagement.objects.count() == 1
+        detail = f"{ENGAGEMENTS}{row['id']}"
+        assert self.client.patch(detail, {"status": "COMPLETED"}, format="json").status_code == 200
+        self.post(ENGAGEMENTS, {"companyId": self.company.pk, "serviceId": second.pk}, 201)
+        assert self.client.patch(detail, {"status": "PENDING"}, format="json").status_code == 400
+        assert Engagement.objects.get(pk=row["id"]).status == "COMPLETED"
+
+    def test_mixed_service_draft_preserves_lines_and_estimated_tax_on_issue(self):
+        fixed = Service.objects.create(
+            name="Fixed", fee_type="FIXED", firm_fee=20, created_by=self.admin
+        )
+        payload = {
+            "companyId": self.company.pk,
+            "items": [
+                {"serviceId": fixed.pk, "discountValue": 2},
+                {"serviceId": self.service.pk, "quantity": 2},
+            ],
+            "estimatedTax": 7,
+        }
+        for invalid in (
+            [{"serviceId": fixed.pk, "discountValue": 21}],
+            [{"serviceId": fixed.pk}] * 2,
+            [{"serviceId": fixed.pk, "quantity": 0}],
+            [{"serviceId": 999999}],
+        ):
+            self.post(ENGAGEMENTS, {**payload, "items": invalid}, 400)
+        assert not Engagement.objects.exists() and not Bill.objects.exists()
+        self.post(ENGAGEMENTS, payload, 201)
+        bill = self.client.get(BILLS).json()["results"][0]
+        assert bill["status"] == "DRAFT"
+        url = f"{BILLS}/{bill['id']}/issue"
+        self.post(url, {"items": []}, 400)
+        issued = self.post(
+            url,
+            {
+                "items": [
+                    {
+                        "id": bill["items"][1]["id"],
+                        "firmFee": 30,
+                        "discountValue": 5,
+                        "discountType": "PERCENTAGE",
+                    }
+                ]
+            },
+            200,
+        )
+        assert issued["amounts"]["total"] == 82 and issued["amounts"]["extraDiscount"] == 5
+
+    def test_revise_unpaid_engagement_bill_updates_card_and_protects_payments(self):
+        primary = Service.objects.create(
+            name="Original filing", fee_type="FIXED", firm_fee=100, created_by=self.admin
+        )
+        other = Service.objects.create(
+            name="Renewal", fee_type="FIXED", firm_fee=50, created_by=self.admin
+        )
+        new = Service.objects.create(
+            name="Review", fee_type="FIXED", firm_fee=80, created_by=self.admin
+        )
+
+        def create(*services):
+            return self.post(
+                ENGAGEMENTS,
+                {
+                    "companyId": self.company.pk,
+                    "items": [{"serviceId": service.pk} for service in services],
+                },
+                201,
+            )
+
+        engagement = create(primary, other)
+        conflicting = create(new)
+        url = f"{BILLS}/{engagement['billId']}"
+        before = self.client.get(url).json()
+        old, keep = before["items"]
+        revision = {
+            "updatedAt": before["updatedAt"],
+            "estimatedTax": "10.50",
+            "items": [
+                {"id": keep["id"], "quantity": 2, "firmFee": "75.00", "discountAmount": 25},
+                {"serviceId": new.pk, "quantity": 1, "firmFee": 80, "discountAmount": 5},
+            ],
+        }
+
+        def revise(payload, expected):
+            return self.post(url + "/revise", payload, expected)
+
+        revise(revision, 400)
+        assert self.client.get(url).json() == before
+        self.client.patch(
+            f"{ENGAGEMENTS}{conflicting['id']}", {"status": "COMPLETED"}, format="json"
+        )
+        wrong_id = self.client.get(f"{BILLS}/{conflicting['billId']}").json()["items"][0]["id"]
+        revise({**revision, "items": [{**revision["items"][0], "id": wrong_id}]}, 400)
+        result = revise(revision, 200)
+        assert result["billNumber"] == before["billNumber"]
+        assert result["amounts"]["total"] == 210.5 and result["balance"] == 210.5
+        assert result["items"][0]["id"] == keep["id"] and len(result["items"]) == 2
+        archived = BillLine.objects.get(pk=old["id"])
+        assert archived.is_archived and archived.updated_by_id == self.admin.pk
+        assert BillLine.objects.get(pk=keep["id"]).history.count() == 2
+        assert (
+            self.client.get(f"{ENGAGEMENTS}{engagement['id']}").json()["serviceName"]
+            == "Renewal, Review"
+        )
+        assert self.client.get(ENGAGEMENTS, {"serviceId": primary.pk}).json()["count"] == 0
+        assert self.client.get(ENGAGEMENTS, {"search": primary.name}).json()["count"] == 0
+        assert self.client.get(ENGAGEMENTS, {"search": other.name}).json()["count"] == 1
+        create(primary)
+        revise(revision, 409)
+        self.post(url + "/payments", self.payment, 200)
+        current = self.client.get(url).json()
+        revise({**revision, "updatedAt": current["updatedAt"]}, 409)
+        assert self.client.get(url).json() == current
+
+    def test_revise_historical_unpaid_bill_preserves_snapshot_and_recorded_discounts(self):
+        bill = self.post(BILLS, self.draft, 201)
+        stored = Bill.objects.get(pk=bill["id"])
+        stored.standing_discount_type = "FIXED"
+        stored.standing_discount = stored.standing_discount_value = Decimal("5")
+        stored.taxable_amount -= 5
+        stored.tax_amount -= Decimal("0.65")
+        stored.total -= Decimal("5.65")
+        stored.save()
+        url = f"{BILLS}/{stored.pk}"
+        bill = self.client.get(url).json()
+        payload = {
+            "updatedAt": bill["updatedAt"],
+            "taxRate": 10,
+            "items": [
+                {
+                    "id": item["id"],
+                    "quantity": item["quantity"],
+                    "firmFee": item["firmFee"],
+                    "discountAmount": item["discountAmount"],
+                }
+                for item in bill["items"]
+            ],
+        }
+        role = UserRole.objects.create(
+            codename="BILL_VIEWER", name="Bill viewer", created_by=self.admin
+        )
+        role.permissions.set(Permission.objects.filter(codename="view_company_bill"))
+        viewer = self.make_user("billviewer", role.codename)
+        self.authenticate(viewer.username)
+        self.post(url + "/revise", payload, 403)
+        self.authenticate_as_admin()
+        edited = self.post(url + "/revise", payload, 200)
+        assert edited["amounts"]["total"] == 245.56 and edited["amounts"]["govtSubtotal"] == 20
+        assert (
+            edited["amounts"]["standingDiscount"] == 5
+            and edited["amounts"]["extraDiscount"] == 0.45
+        )
+        assert edited["issuer"] == bill["issuer"] and edited["issueDate"] == bill["issueDate"]
+        self.post(url + "/void", {"reason": "Cancelled"}, 200)
+        self.post(
+            url + "/revise", {**payload, "updatedAt": self.client.get(url).json()["updatedAt"]}, 409
+        )
 
     def test_issue_preview_pay_and_replay(self):
         org = OrganizationDetails.objects.create(
@@ -125,8 +322,8 @@ class BillingTests(TenantAPITestCase):
         assert totals["unpaidCount"] == totals["overdueAmount"] == totals["outstanding"] == 0
 
     def test_fixed_engagement_issues_one_bill_and_replays_safely(self):
-        self.service.fee_type = self.service.govt_fee_type = "FIXED"
-        self.service.firm_fee, self.service.govt_fee = Decimal("1500"), Decimal("125")
+        self.service.fee_type = "FIXED"
+        self.service.firm_fee = Decimal("1500")
         self.service.save()
         data = {
             "companyId": self.company.pk,
@@ -146,12 +343,10 @@ class BillingTests(TenantAPITestCase):
         bill = Bill.objects.get(engagement_id=created["id"])
         assert Bill.objects.count() == BillLine.objects.count() == 1
         assert bill.created_by == self.admin and not bill.is_draft
-        assert bill.total == Decimal("1625.00")
+        assert bill.total == Decimal("1500.00")
         assert self.client.get(f"{BILLS}/{bill.pk}").json()["engagementId"] == created["id"]
 
     def test_engagement_draft_is_priceable_only_by_billing_staff(self):
-        self.service.govt_fee_type = "BY_CAPITAL"
-        self.service.save()
         role = UserRole.objects.create(
             codename="ENGAGEMENT_STAFF", name="Engagement staff", created_by=self.admin
         )
@@ -166,7 +361,7 @@ class BillingTests(TenantAPITestCase):
         bill = self.client.get(BILLS, {"status": "DRAFT"}).json()["results"][0]
         assert bill["engagementId"] == created["id"]
         assert bill["issueDate"] is None
-        assert bill["items"][0]["firmFee"] is bill["items"][0]["govtFee"] is None
+        assert bill["items"][0]["firmFee"] is None and bill["items"][0]["govtFee"] == 0
         assert self.client.get(BILLS + "/summary").json()["billCount"] == 0
         url = f"{BILLS}/{bill['id']}"
         fees = {"firmFee": "125.50", "govtFee": "40"}
@@ -194,16 +389,17 @@ class BillingTests(TenantAPITestCase):
         assert not Engagement.objects.exists() and not Bill.objects.exists()
 
     def test_draft_preserves_known_fees_and_remains_issuable_after_catalogue_archive(self):
-        self.service.fee_type, self.service.firm_fee = "FIXED", Decimal("250")
-        self.service.govt_fee_type = "VARIES"
+        self.service.fee_type, self.service.firm_fee = "FIXED", Decimal("300")
         self.service.save()
         created = self.post(
-            ENGAGEMENTS, {"companyId": self.company.pk, "serviceId": self.service.pk}, 201
+            ENGAGEMENTS,
+            {"companyId": self.company.pk, "serviceId": self.service.pk, "agreedFee": "250"},
+            201,
         )
         bill = Bill.objects.get(engagement_id=created["id"])
         assert bill.is_draft
         line = bill.items.get()
-        assert line.firm_fee == Decimal("250") and line.govt_fee is None
+        assert line.firm_fee == Decimal("250") and line.govt_fee == 0
         self.service.status = "ARCHIVED"
         self.service.save()
         self.post(f"{BILLS}/{bill.pk}/issue", {"firmFee": "250", "govtFee": "23"}, 200)

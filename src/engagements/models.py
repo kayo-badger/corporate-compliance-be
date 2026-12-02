@@ -84,15 +84,56 @@ class Engagement(CorporateRecord):
     def __str__(self):
         return f"{self.company_id}: {self.service_id} ({self.status})"
 
-    def save(self, *args, use_catalogue_fee=None, **kwargs):
+    def check_open_services(self, service_ids):
+        if self.is_archived or self.status not in {"PENDING", "IN_PROGRESS"}:
+            return
+        others = (
+            type(self)
+            .objects.filter(
+                company_id=self.company_id, is_archived=False, status__in=["PENDING", "IN_PROGRESS"]
+            )
+            .exclude(pk=self.pk)
+        )
+        if others.filter(
+            models.Q(service_id__in=service_ids)
+            | models.Q(bill__items__service_id__in=service_ids, bill__items__is_archived=False)
+        ).exists():
+            raise ValidationError(
+                {
+                    "items": "An open engagement already includes one of these services for this company."
+                }
+            )
+
+    def save(self, *args, use_catalogue_fee=None, pricing=None, **kwargs):
         if not self._state.adding:
+            fields = kwargs.get("update_fields")
+            if (
+                self.status in {"PENDING", "IN_PROGRESS"}
+                and not self.is_archived
+                and (
+                    fields is None or {"status", "is_archived", "company", "service"} & set(fields)
+                )
+            ):
+                with transaction.atomic():
+                    Company.objects.select_for_update().get(pk=self.company_id)
+                    bill = getattr(self, "bill", None)
+                    ids = {self.service_id}
+                    if bill:
+                        ids.update(line.service_id for line in bill.current_items)
+                    self.check_open_services(ids)
+                    return super().save(*args, **kwargs)
             return super().save(*args, **kwargs)
-        from src.billing.services import bill_new_engagement, get_company
+        from src.billing.services import bill_new_engagement, get_company, price_engagement_lines
         from src.libs.corporate import lock_references
 
         with transaction.atomic():
             # Match billing's company-then-service lock order.
             self.company = get_company(self.company_id, lock=True)
+            if pricing is not None:
+                pricing["items"] = price_engagement_lines(pricing["items"])
+            self.check_open_services(
+                [item["service_id"] for item in pricing["items"]] if pricing else [self.service_id]
+            )
             refs = {"service": self.service, "assigned_staff": self.assigned_staff}
             lock_references(refs)
             self.service = refs["service"]
@@ -101,4 +142,4 @@ class Engagement(CorporateRecord):
                 self.agreed_fee = self.service.firm_fee
             self.currency = self.service.currency
             super().save(*args, **kwargs)
-            bill_new_engagement(self)
+            bill_new_engagement(self, pricing)

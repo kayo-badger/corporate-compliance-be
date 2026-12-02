@@ -1,0 +1,24 @@
+$kind: http-request
+name: Revise unpaid bill
+order: 10045
+method: POST
+url: '{{baseUrl}}/billing/bills/{{billId}}/revise'
+headers:
+  Host: '{{tenantHost}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "updatedAt": "{{billUpdatedAt}}",
+      "items": [
+        {"id": "{{billLineId}}", "quantity": 2, "firmFee": "100.25", "discountAmount": "1.45"}
+      ],
+      "taxRate": 13
+    }
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |-
+    pm.test("Unpaid bill revised", () => pm.response.to.have.status(200));
+    pm.test("Revised payable", () => pm.expect(pm.response.json().amounts.total).to.equal(244.93));

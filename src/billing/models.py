@@ -20,6 +20,7 @@ def amount(**kwargs) -> "models.DecimalField[Any, Decimal]":
 
 
 class Bill(CorporateRecord):
+    uses_estimated_tax = models.BooleanField(default=False)
     is_draft = models.BooleanField(default=False)
     engagement = models.OneToOneField(
         "engagements.Engagement",
@@ -54,6 +55,12 @@ class Bill(CorporateRecord):
     tax_amount = amount()
     total = amount()
     paid_amount = amount(default=Decimal("0.00"))
+
+    @property
+    def current_items(self):
+        if hasattr(self, "live_items"):
+            return self.live_items
+        return self.items.filter(is_archived=False)
 
     @property
     def bill_number(self) -> str:
@@ -91,6 +98,7 @@ class BillLine(CorporateRecord):
     bill = models.ForeignKey(Bill, on_delete=models.PROTECT, related_name="items")
     service = models.ForeignKey("catalog.Service", on_delete=models.PROTECT, null=True, blank=True)
     description = models.CharField(max_length=250)
+    discount_amount = amount(default=0)
     category_name = models.CharField(max_length=255, blank=True)
     quantity = models.PositiveIntegerField()
     firm_fee = amount(null=True, blank=True)
@@ -100,7 +108,7 @@ class BillLine(CorporateRecord):
     def total(self) -> Decimal | None:
         if self.firm_fee is None or self.govt_fee is None:
             return None
-        return self.quantity * (self.firm_fee + self.govt_fee)
+        return self.quantity * (self.firm_fee + self.govt_fee) - self.discount_amount
 
     def clean(self):
         super().clean()
@@ -114,6 +122,14 @@ class BillLine(CorporateRecord):
     class Meta(CorporateRecord.Meta):
         ordering = ("id",)
         constraints = (
+            models.CheckConstraint(
+                condition=Q(discount_amount__gte=0)
+                & (
+                    Q(firm_fee__isnull=True, discount_amount=0)
+                    | Q(discount_amount__lte=F("quantity") * F("firm_fee"), firm_fee__isnull=False)
+                ),
+                name="billing_line_discount_within_fee",
+            ),
             models.CheckConstraint(
                 condition=Q(quantity__range=(1, 10000), firm_fee__gte=0, govt_fee__gte=0),
                 name="billing_line_valid",

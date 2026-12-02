@@ -1,5 +1,13 @@
 # Corporate migration baseline
 
+Catalogue and billing migrations 0005 retire catalogue government charges and
+billing frequency, and add line-level discounts and a manual-tax indicator to
+bills. Back up the database before rollout. Apply
+`python manage.py migrate_schemas --tenant` before restarting the updated
+backend and releasing the frontend. Catalogue history retains the old values
+in its historical table. Outstanding drafts and issued bills preserve their
+existing amounts. Existing engagements are not rebilled.
+
 Billing migration `0004_retire_company_discounts` removes the management permission and its role grants.
 Run `python manage.py migrate_schemas --tenant` on rollout. The retired rule and history tables are retained for archival access. Issued bill snapshots and payments are preserved. The migration does not recreate retired grants on rollback.
 

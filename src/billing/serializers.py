@@ -20,6 +20,7 @@ class BillingInput(s.Serializer):
 
 
 class LineInput(BillingInput):
+    discount_amount = money_field(min_value=0, required=False)
     service_id = s.IntegerField(default=None, allow_null=True, min_value=1)
     description = s.CharField(max_length=250)
     quantity = s.IntegerField(min_value=1, max_value=10000)
@@ -39,6 +40,28 @@ class BillInput(BillingInput):
     notes = s.CharField(max_length=2000, default="", allow_blank=True)
 
 
+class RevisedLineInput(BillingInput):
+    id = s.IntegerField(min_value=1, required=False)
+    service_id = s.IntegerField(min_value=1, required=False)
+    quantity = s.IntegerField(min_value=1, max_value=10000)
+    firm_fee = money_field(min_value=0)
+    discount_amount = money_field(min_value=0)
+
+    def validate(self, attrs):
+        if ("id" in attrs) == ("service_id" in attrs):
+            raise s.ValidationError(
+                "Provide an existing bill line ID or a new catalogue service ID."
+            )
+        return attrs
+
+
+class BillRevisionInput(BillingInput):
+    updated_at = s.DateTimeField()
+    items = RevisedLineInput(many=True, allow_empty=False, max_length=50)
+    estimated_tax = money_field(min_value=0, required=False)
+    tax_rate = money_field(min_value=0, max_value=100, required=False)
+
+
 class PaymentInput(BillingInput):
     request_key = s.UUIDField()
     amount = money_field(min_value=Decimal("0.01"))
@@ -48,9 +71,25 @@ class PaymentInput(BillingInput):
     notes = s.CharField(max_length=1000, default="", allow_blank=True)
 
 
-class DraftIssueInput(BillingInput):
+class DraftLineFee(BillingInput):
+    discount_type = s.ChoiceField(choices=DISCOUNT_TYPES, default="FIXED")
+    discount_value = money_field(min_value=0, default=0)
+    id = s.IntegerField(min_value=1)
     firm_fee = money_field(min_value=0)
-    govt_fee = money_field(min_value=0)
+
+
+class DraftIssueInput(BillingInput):
+    items = DraftLineFee(many=True, required=False, max_length=50)
+    due_date = s.DateField(required=False, allow_null=True)
+    firm_fee = money_field(min_value=0, required=False)
+    govt_fee = money_field(min_value=0, required=False)
+
+    def validate(self, attrs):
+        if "items" in attrs:
+            ids = [line["id"] for line in attrs["items"]]
+            if len(ids) != len(set(ids)) or {"firm_fee", "govt_fee"} & attrs.keys():
+                raise s.ValidationError({"items": "Provide each line once."})
+        return attrs
 
 
 class VoidInput(BillingInput):
@@ -68,6 +107,7 @@ class Amounts(s.Serializer):
 
 
 class LineOutput(s.ModelSerializer):
+    discount_amount = money_field(read_only=True)
     total = money_field(read_only=True, max_digits=15, allow_null=True)
     firm_fee = money_field(allow_null=True)
     govt_fee = money_field(allow_null=True)
@@ -82,6 +122,7 @@ class LineOutput(s.ModelSerializer):
             "firm_fee",
             "govt_fee",
             "category_name",
+            "discount_amount",
             "total",
         )
 
@@ -118,7 +159,7 @@ class IssuerOutput(s.Serializer):
 class BillOutput(s.ModelSerializer):
     issue_date = s.SerializerMethodField()
     issuer = IssuerOutput()
-    items = LineOutput(many=True)
+    items = LineOutput(source="current_items", many=True)
     payments = PaymentOutput(many=True)
     amounts = Amounts(source="*")
     status = s.CharField(source="payment_status")
@@ -138,6 +179,7 @@ class BillOutput(s.ModelSerializer):
         fields = (
             "id",
             "bill_number",
+            "updated_at",
             "engagement_id",
             "company_id",
             "company_name",
@@ -154,6 +196,7 @@ class BillOutput(s.ModelSerializer):
             "balance",
             "paid_amount",
             "tax_rate",
+            "uses_estimated_tax",
             "standing_discount_type",
             "standing_discount_value",
             "standing_discount_category",

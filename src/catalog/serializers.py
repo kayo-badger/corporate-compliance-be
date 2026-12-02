@@ -39,10 +39,6 @@ class ServiceSerializer(CorporateSerializer):
             "fee_type",
             "firm_fee",
             "currency",
-            "govt_fee_type",
-            "govt_fee",
-            "govt_fee_note",
-            "billing_frequency",
             "typical_duration_min",
             "typical_duration_max",
             "typical_duration_unit",
@@ -54,9 +50,8 @@ class ServiceSerializer(CorporateSerializer):
     def validate(self, attrs):
         # Changing from a fixed fee clears the old amount, but an explicitly
         # supplied amount must still satisfy the effective model state.
-        for kind, amount in (("fee_type", "firm_fee"), ("govt_fee_type", "govt_fee")):
-            if kind in attrs and attrs[kind] != "FIXED" and amount not in attrs:
-                attrs[amount] = None
+        if "fee_type" in attrs and attrs["fee_type"] != "FIXED" and "firm_fee" not in attrs:
+            attrs["firm_fee"] = None
         return super().validate(attrs)
 
 

@@ -8,16 +8,16 @@ The first corporate modules are implemented with native REST APIs.
 - **Core** (`src/core`): editable organization details, one profile per workspace.
 - **CRM** (`src/crm`): clients, companies, full company profiles, locations,
   licences, stakeholders, notes and the 77 Nepal districts.
-- **Catalogue** (`src/catalog`): service categories, fees, government fees,
-  billing frequency, duration estimates, archive/restore and ordering. New tenant
+- **Catalogue** (`src/catalog`): service categories, firm fees, duration estimates,
+  archive/restore and ordering. New tenant
   workspaces automatically receive the default 10 categories and 44 services
   when their first account is created.
-- **Engagements** (`src/engagements`): company-service assignments, responsible
-  staff, priority, fee snapshots, status and completion dates.
+- **Engagements** (`src/engagements`): multi-service engagements with one board card,
+  assigned staff, priority, status and a linked itemized bill.
 - **Communications** (`src/communications`): service enquiries, assigned staff,
   enquiry status, client interactions and follow-up dates.
-- **Billing** (`src/billing`) issues NPR company bills, supports per-bill discounts,
-  records payments, tracks balances and preserves printable invoice snapshots.
+- **Billing** (`src/billing`) issues NPR bills with quantities, per-service discounts and
+  manually entered estimated tax. It records payments and preserves printable invoices.
 - **Foundation**: hostname-selected PostgreSQL tenant schemas, JWT accounts,
   dynamic roles with permissions selected from the fixed catalogue, attributed
   history and audit APIs, platform provisioning.

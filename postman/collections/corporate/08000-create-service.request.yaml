@@ -9,9 +9,13 @@ headers:
   Content-Type: application/json
 body:
   type: json
-  content: "{\n  \"name\": \"vat filing for clients {{runId}}\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"feeType\"\
-    : \"FIXED\",\n  \"firmFee\": \"1250.50\",\n  \"govtFeeType\": \"FIXED\",\n  \"govtFee\": \"250.00\"\
-    \n}"
+  content: |-
+    {
+      "name": "vat filing for clients {{runId}}",
+      "categoryId": "{{categoryId}}",
+      "feeType": "FIXED",
+      "firmFee": "1250.50"
+    }
 scripts:
 - type: afterResponse
   language: text/javascript

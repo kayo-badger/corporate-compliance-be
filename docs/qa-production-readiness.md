@@ -5,10 +5,22 @@ database. The frontend integration was exercised against a local tenant.
 
 ## Supported surface
 
-Catalogue tests cover creating a service without a category, preserving assignments on edit, and clearing them explicitly. Billing tests cover uncategorized services and per-bill discounts. Retirement coverage checks that the old rule API returns 404, existing rules are ignored, drafts are repriced on issue and issued bills retain their recorded amounts.
+Catalogue tests cover creating a service without a category, preserving assignments on edit, and clearing them explicitly. Billing tests cover uncategorized services and per-line discounts. Retirement coverage checks that the old rule API returns 404, existing rules are ignored, drafts are repriced on issue and issued bills retain their recorded amounts.
 
 Billing tests cover engagement creation, replay, rollback after a line failure,
 draft pricing permissions, issue-time validation and exclusion from receivables.
+Multi-service tests verify one card and bill, per-line percentage rounding, fixed
+discounts, manual tax, secondary-service filters, duplicate prevention and
+completion of a mixed-price draft. On 2026-12-02, Chrome submitted a two-service
+engagement at phone width and verified the saved NPR 300.05 bill at desktop
+width. A quoted service produced a draft that was priced and issued at NPR 90.
+The tenant migration rehearsal preserved existing catalogue fee history and
+verified that new history records could be written.
+
+Engagement cards open the linked invoice using the same billing permissions as
+the Billing page. Revision tests cover stale updates, payment and void locks,
+historical discounts and VAT, cross-bill line IDs, and keeping card services
+and filters in sync when a line is removed.
 
 CRM (clients, companies, profile children, district lookup), catalogue, engagements,
 enquiries and interactions have native REST APIs. Tenant/account administration,

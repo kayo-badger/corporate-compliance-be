@@ -14,4 +14,4 @@ class ServiceFilter(RecordFilter):
 
     class Meta:
         model = Service
-        fields = ("status", "fee_type", "billing_frequency", "government_body")
+        fields = ("status", "fee_type", "government_body")

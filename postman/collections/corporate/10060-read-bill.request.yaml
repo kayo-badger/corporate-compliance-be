@@ -10,4 +10,4 @@ scripts:
   language: text/javascript
   code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
 
-    pm.test("Remaining balance", () => pm.expect(pm.response.json().balance).to.equal(226.06));'
+    pm.test("Remaining balance", () => pm.expect(pm.response.json().balance).to.equal(224.93));'
