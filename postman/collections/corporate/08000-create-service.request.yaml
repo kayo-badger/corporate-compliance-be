@@ -1,5 +1,6 @@
 $kind: http-request
 name: Create service
+description: categoryId is optional. This example assigns a category to exercise the category-specific billing discount later in the collection.
 order: 8000
 method: POST
 url: '{{baseUrl}}/catalog/services'

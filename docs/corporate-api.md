@@ -139,7 +139,8 @@ SIX_TO_TWENTY, TWENTY_ONE_TO_FIFTY, FIFTY_ONE_TO_ONE_HUNDRED, ABOVE_ONE_HUNDRED.
 ## Categories and services
 
 - `/catalog/categories`: required name, optional description; search name/description.
-- `/catalog/services`: required name and categoryId. Filters categoryId, status,
+- `/catalog/services`: requires a name. Omit `categoryId` or send null to create a service without a category.
+  On PATCH, omission preserves the current category and null clears it. Filters categoryId, status,
   feeType, billingFrequency, governmentBody; search name/description/category.
   Fields: description, status (ACTIVE default or ARCHIVED), feeType, firmFee,
   currency, govtFeeType, govtFee, govtFeeNote, billingFrequency, typicalDurationMin,

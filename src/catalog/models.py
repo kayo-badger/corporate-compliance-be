@@ -34,7 +34,9 @@ class Service(CorporateRecord):
 
     seed_key = models.SlugField(max_length=100, unique=True, null=True, blank=True, editable=False)
     name = models.CharField(max_length=120)
-    category = models.ForeignKey(ServiceCategory, on_delete=models.PROTECT, related_name="services")
+    category = models.ForeignKey(
+        ServiceCategory, on_delete=models.PROTECT, related_name="services", null=True, blank=True
+    )
     description = models.CharField(max_length=1000, blank=True)
     status = models.CharField(
         max_length=20, choices=choices("ACTIVE", "ARCHIVED"), default="ACTIVE"

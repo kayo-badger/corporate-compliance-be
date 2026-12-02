@@ -263,6 +263,17 @@ class CorporateAPITests(TenantAPITestCase):
         self.company.refresh_from_db()
         assert self.company.registered_name == "ABC Trading Pvt. Ltd."
 
+    def test_service_category_is_optional_on_create_and_edit(self):
+        path = f"{CATALOG}/services"
+        service = self.post(path, {"name": "Consulting"})
+        assert service["category"] is None and service["category_id"] is None
+        url = f"{path}/{service['id']}"
+        self.patch(url, {"categoryId": self.category.pk})
+        assert self.patch(url, {"description": "Updated"})["category"]["id"] == self.category.pk
+        assert self.patch(url, {"categoryId": None})["category"] is None
+        assert self.client.get(url).json()["categoryId"] is None
+        assert self.client.patch(url, {"categoryId": 999999}, format="json").status_code == 400
+
     def test_service_name_formatting_preserves_business_acronyms_and_free_text(self):
         updated = self.patch(
             f"{CATALOG}/services/{self.service.pk}",

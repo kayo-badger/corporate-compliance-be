@@ -102,7 +102,8 @@ def prepare_bill(data, lock=False, linked_service_id=None):
     lines = []
     for item in data["items"]:
         service = catalog.get(item.get("service_id"))
-        lines.append(BillLine(**item, category_name=service.category.name if service else ""))
+        category_name = service.category.name if service and service.category_id else ""
+        lines.append(BillLine(**item, category_name=category_name))
         fee = item["quantity"] * (item["firm_fee"] or 0)
         firm += fee
         govt += item["quantity"] * (item["govt_fee"] or 0)

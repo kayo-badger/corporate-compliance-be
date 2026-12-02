@@ -1,5 +1,9 @@
 # Corporate migration baseline
 
+Catalogue migration `0004` makes the service category optional. Apply it with
+`python manage.py migrate_schemas --tenant` before releasing the updated service form.
+Existing category assignments and historical records are preserved.
+
 Run `python manage.py migrate_schemas --tenant` for billing 0003 and engagements
 0004 during rollout. Existing bills remain issued and existing engagements keep
 their historical data. Automatic billing starts with newly created engagements.

@@ -74,6 +74,19 @@ class BillingTests(TenantAPITestCase):
         assert r.status_code == expected, r.data
         return r.json()
 
+    def test_billing_for_service_without_category(self):
+        self.service.category = None
+        self.service.save()
+        rule_url = f"{DISCOUNTS}/{self.company.pk}"
+        assert self.client.put(rule_url, self.rule, format="json").status_code == 200
+        bill = self.post(BILLS, self.draft, 201)
+        assert bill["amounts"]["standingDiscount"] == 0
+        assert bill["items"][0]["categoryName"] == ""
+        company_wide = {**self.rule, "categoryId": None}
+        assert self.client.put(rule_url, company_wide, format="json").status_code == 200
+        preview = self.post(f"{BILLS}/preview", self.draft, 200)
+        assert preview["standingDiscount"] == 21.05
+
     def test_issue_preview_pay_and_replay(self):
         org = OrganizationDetails.objects.create(
             name="Original issuer", pan="999", created_by=self.admin

@@ -5,6 +5,8 @@ database. The frontend integration was exercised against a local tenant.
 
 ## Supported surface
 
+Catalogue tests cover creating a service without a category, preserving assignments on edit, and clearing them explicitly. Billing tests cover uncategorized services with category-specific and company-wide discounts.
+
 Billing tests cover engagement creation, replay, rollback after a line failure,
 draft pricing permissions, issue-time validation and exclusion from receivables.
 

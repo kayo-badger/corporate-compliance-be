@@ -72,7 +72,7 @@ class BillFilters(DiscountFilters):
 
 
 class ServiceOption(s.ModelSerializer):
-    category = CategoryBriefSerializer()
+    category = CategoryBriefSerializer(read_only=True, allow_null=True)
     firm_fee = money_field(allow_null=True)
     govt_fee = money_field(allow_null=True)
 

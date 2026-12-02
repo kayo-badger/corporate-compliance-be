@@ -101,6 +101,21 @@ class CatalogBootstrapTests(TenantTestCase):
         assert Service.objects.get(name="Wada Registration").description == ""
         assert Service.objects.get(name="VAT Return Filing").billing_frequency == "MONTHLY"
 
+    def test_seeding_a_service_without_a_category(self):
+        with override_settings(CATALOG_AUTO_SEED=False):
+            actor = self.create_actor()
+
+        def fixture(filename, model):
+            rows = _fixture(filename, model)
+            if model is Service:
+                rows[0].category = None
+            return rows
+
+        with patch("src.catalog.bootstrap._fixture", side_effect=fixture):
+            result = seed_default_catalog(actor=actor)
+        assert result.services_created == 44
+        assert Service.objects.filter(category__isnull=True).count() == 1
+
     def test_fixture_ids_are_remapped_to_actual_tenant_category_ids(self):
         with override_settings(CATALOG_AUTO_SEED=False):
             actor = self.create_actor()

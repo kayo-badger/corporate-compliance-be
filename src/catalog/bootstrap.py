@@ -98,8 +98,8 @@ def seed_default_catalog(*, actor=None):
     for template in _fixture("default_services.json", Service):
         if _existing(template, actor, result) is not None:
             continue
-        category = categories[template.category_id]
-        if category.is_archived:
+        category = categories[template.category_id] if template.category_id is not None else None
+        if category is not None and category.is_archived:
             result.services_skipped += 1
             continue
         template.pk = None
