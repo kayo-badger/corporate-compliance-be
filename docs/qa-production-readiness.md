@@ -5,7 +5,7 @@ database. The frontend integration was exercised against a local tenant.
 
 ## Supported surface
 
-Catalogue tests cover creating a service without a category, preserving assignments on edit, and clearing them explicitly. Billing tests cover uncategorized services with category-specific and company-wide discounts.
+Catalogue tests cover creating a service without a category, preserving assignments on edit, and clearing them explicitly. Billing tests cover uncategorized services and per-bill discounts. Retirement coverage checks that the old rule API returns 404, existing rules are ignored, drafts are repriced on issue and issued bills retain their recorded amounts.
 
 Billing tests cover engagement creation, replay, rollback after a line failure,
 draft pricing permissions, issue-time validation and exclusion from receivables.
@@ -13,7 +13,7 @@ draft pricing permissions, issue-time validation and exclusion from receivables.
 CRM (clients, companies, profile children, district lookup), catalogue, engagements,
 enquiries and interactions have native REST APIs. Tenant/account administration,
 editable organization settings, dynamic roles, the fixed permission catalogue
-and audit/history remain integrated. The frontend uses the corporate APIs and dashboard summary. Billing, payments and company discounts use the tenant billing API.
+and audit/history remain integrated. The frontend uses the corporate APIs and dashboard summary. Billing and payments use the tenant billing API.
 
 The Chrome check exercised staff login and password setup, role creation/assignment,
 restricted navigation, organization setup and editing, and record writes from the
@@ -121,7 +121,7 @@ The account tests also check that login and the current profile agree on the joi
 
 Catalogue tests check deletion of unused services and protection for services linked to archived engagements, approved enquiries or voided bills.
 
-Company deletion tests cover list and detail eligibility, archived profile records, standing discounts, bills, engagements and companies with only a tax identifier.
+Company deletion tests cover list and detail eligibility, archived profile records, bills, engagements and companies with only a tax identifier.
 
 Client deletion tests cover unused clients and clients linked to active or archived companies, stakeholder assignments and interactions.
 

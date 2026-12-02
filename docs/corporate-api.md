@@ -217,31 +217,27 @@ preserves existing engagements and their ongoing status changes.
 
 Engagement bills expose `engagementId` and use a quantity of one, the current
 workspace date, no due date, zero extra discount and zero tax. Fixed NPR prices
-issue immediately with any applicable standing discount. Quoted or hourly work,
+issue immediately. Quoted or hourly work,
 missing charges, charges needing conversion to NPR and custom fee overrides
 produce a `DRAFT`. Missing line fees are null. Drafts are excluded from summary
-totals and cannot accept payments. A fully discounted engagement can have a
+totals and cannot accept payments. A zero-fee engagement can have a
 zero balance. Existing engagements are not billed retroactively.
 
 All routes below use the tenant API base. Bills are denominated in NPR.
 The billing directory accepts any of `view_company_bill`, `add_company_bill`,
-or `update_company_bill`. A role with only `manage_company_discount` can
-access discounts and their company/category pickers.
+or `update_company_bill`.
 
 | Method | Path | Operation |
 | --- | --- | --- |
 | GET | `/billing/bills` | Filter by companyId, status, fromDate, toDate or search. Search matches bill number, company or client. Dates filter the issue date. Supports limit/offset. |
 | GET | `/billing/bills/{id}` | Issuer and recipient snapshots, line items, discounts, totals, payments and balance. |
 | GET | `/billing/bills/summary` | Receivables and overdue balances across the workspace, excluding void bills. |
-| POST | `/billing/bills/preview` | Calculate a draft using the active company discount. Requires add_company_bill. |
+| POST | `/billing/bills/preview` | Calculate the bill using the submitted fees and per-bill discount. Requires add_company_bill. |
 | POST | `/billing/bills` | Issue the bill. Returns 201 on creation and 200 on an identical retry. Requires add_company_bill. |
-| POST | `/billing/bills/{id}/issue` | Issue the existing draft with `firmFee` and `govtFee` in NPR. Uses today's date and the current applicable company discount. Requires add_company_bill. An already issued bill returns 409. |
+| POST | `/billing/bills/{id}/issue` | Issue the existing draft with `firmFee` and `govtFee` in NPR. Uses the workspace date. Requires add_company_bill. An already issued bill returns 409. |
 | POST | `/billing/bills/{id}/payments` | Record a payment. Requires update_company_bill. |
 | POST | `/billing/bills/{id}/void` | Void an unpaid bill with a reason. Requires update_company_bill. |
 | GET | `/billing/bills/options/companies`, `/billing/bills/options/services` | Search up to 30 live companies or active NPR services. |
-| GET | `/billing/bills/options/categories` | Select a current category for a discount. Requires manage_company_discount. |
-| GET | `/billing/discounts` | List company rules with search, companyId and pagination. |
-| GET, PUT | `/billing/discounts/{companyId}` | Read the rule (204 if absent), or replace it. PUT requires manage_company_discount. |
 
 The preview and issue endpoints take the same payload. A line can use a catalogue
 serviceId or a custom description. Fees are per unit. Discounts reduce firm fees
@@ -266,8 +262,8 @@ conflicting key reuse return 409. A posted payment prevents voiding. An open bil
 past its due date is OVERDUE, including after a partial payment. Issue and payment
 dates use the workspace application's Asia/Kathmandu calendar.
 
-A discount PUT takes companyId, type (FIXED or PERCENTAGE), value, active, optional
-categoryId and notes. Pausing or replacing a rule affects future bills. Issued bills
+New bills and drafts issued after retirement use only the per-bill discount. Historical bills
+retain any standing discount recorded when issued. All issued bills
 preserve the company, issuer, fees, discount amounts and tax used at issue time.
 Workspaces without organization details print their tenant name.
 
@@ -280,7 +276,7 @@ interactions block client deletion, including archived rows. Client lists and de
 return the read-only `canDelete` flag. The delete permission is also required.
 Any linked bill or engagement blocks company
 archival, including paid or voided bills and completed, cancelled or archived
-engagements. Company locations, licences, stakeholders, notes and standing discounts
+engagements. Company locations, licences, stakeholders and notes
 also block company deletion, including archived rows. The company's own PAN and VAT
 are profile attributes and do not block deletion. Any linked engagement, enquiry or bill line blocks service deletion,
 including archived records and lines on voided bills.

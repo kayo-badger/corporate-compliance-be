@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from rest_framework import serializers as s
 
-from .models import DISCOUNT_TYPES, PAYMENT_METHODS, Bill, BillLine, CompanyDiscount, Payment
+from .models import DISCOUNT_TYPES, PAYMENT_METHODS, Bill, BillLine, Payment
 
 
 def money_field(**kwargs):
@@ -37,20 +37,6 @@ class BillInput(BillingInput):
     extra_discount_value = money_field(min_value=0, default=Decimal("0.00"))
     tax_rate = money_field(min_value=0, max_value=100, default=Decimal("0.00"))
     notes = s.CharField(max_length=2000, default="", allow_blank=True)
-
-
-class DiscountInput(BillingInput):
-    company_id = s.IntegerField(min_value=1)
-    category_id = s.IntegerField(min_value=1, default=None, allow_null=True)
-    type = s.ChoiceField(choices=DISCOUNT_TYPES)
-    value = money_field(min_value=Decimal("0.01"))
-    active = s.BooleanField()
-    notes = s.CharField(max_length=500, allow_blank=True, default="")
-
-    def validate(self, attrs):
-        if attrs["type"] == "PERCENTAGE" and attrs["value"] > 100:
-            raise s.ValidationError({"value": "Percentage cannot exceed 100."})
-        return attrs
 
 
 class PaymentInput(BillingInput):
@@ -178,27 +164,6 @@ class BillOutput(s.ModelSerializer):
         )
 
 
-class DiscountOutput(s.ModelSerializer):
-    company_name = s.CharField(source="company.registered_name")
-    category_name = s.CharField(source="category.name", default=None)
-    active = s.BooleanField(source="is_active")
-    value = money_field()
-
-    class Meta:
-        model = CompanyDiscount
-        fields = (
-            "id",
-            "company_id",
-            "company_name",
-            "category_id",
-            "category_name",
-            "active",
-            "type",
-            "value",
-            "notes",
-        )
-
-
 class SummaryOutput(s.Serializer):
     bill_count = s.IntegerField()
     billed = money_field(max_digits=28)
@@ -208,7 +173,6 @@ class SummaryOutput(s.Serializer):
     unpaid_count = s.IntegerField()
     overdue_count = s.IntegerField()
     overdue_amount = money_field(max_digits=28)
-    active_discounts = s.IntegerField()
 
 
 class CompanyOption(s.Serializer):

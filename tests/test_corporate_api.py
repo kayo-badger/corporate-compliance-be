@@ -7,7 +7,6 @@ from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 from django_tenants.utils import schema_context
 
-from src.billing.models import CompanyDiscount
 from src.catalog.models import Service, ServiceCategory
 from src.communications.models import Interaction
 from src.crm.models import (
@@ -622,7 +621,6 @@ class CorporateAPITests(TenantAPITestCase):
             (CompanyLicence, {"name": "Trading", "number": "A1"}),
             (CompanyStakeholder, {"client": self.contact, "role": "DIRECTOR"}),
             (CompanyNote, {"content": "Filing details"}),
-            (CompanyDiscount, {"type": "FIXED", "value": 5}),
         ):
             with self.subTest(dependency=model.__name__):
                 company = Company.objects.create(

@@ -19,24 +19,6 @@ def amount(**kwargs) -> "models.DecimalField[Any, Decimal]":
     )
 
 
-class CompanyDiscount(CorporateRecord):
-    company = models.OneToOneField("crm.Company", on_delete=models.PROTECT)
-    category = models.ForeignKey(
-        "catalog.ServiceCategory", on_delete=models.PROTECT, null=True, blank=True
-    )
-    type = models.CharField(max_length=10, choices=DISCOUNT_TYPES)
-    value = amount()
-    notes = models.CharField(max_length=500, blank=True)
-
-    class Meta(CorporateRecord.Meta):
-        constraints = (
-            models.CheckConstraint(
-                condition=Q(value__gt=0) & (~Q(type="PERCENTAGE") | Q(value__lte=100)),
-                name="billing_discount_range",
-            ),
-        )
-
-
 class Bill(CorporateRecord):
     is_draft = models.BooleanField(default=False)
     engagement = models.OneToOneField(

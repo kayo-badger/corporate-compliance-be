@@ -3,7 +3,6 @@ from typing import ClassVar
 from django.db import connection
 from django.db.models import CharField, Q, Value
 from django.db.models.functions import Cast, Concat, ExtractYear, Greatest, Length, LPad
-from django.shortcuts import get_object_or_404
 from django_tenants.utils import get_public_schema_name
 from djangorestframework_camel_case.util import underscoreize
 from drf_spectacular.utils import extend_schema
@@ -13,20 +12,18 @@ from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet
 
-from src.catalog.models import Service, ServiceCategory
+from src.catalog.models import Service
 from src.catalog.serializers import CategoryBriefSerializer
 from src.crm.models import Company
 from src.libs.permissions import get_permissions_for_user, is_staff_account
 
 from . import services
-from .models import STATUSES, CompanyDiscount
+from .models import STATUSES
 from .serializers import (
     Amounts,
     BillInput,
     BillOutput,
     CompanyOption,
-    DiscountInput,
-    DiscountOutput,
     DraftIssueInput,
     PaymentInput,
     SummaryOutput,
@@ -35,7 +32,6 @@ from .serializers import (
 )
 
 READ = {"view_company_bill", "add_company_bill", "update_company_bill"}
-DISCOUNTS = READ | {"manage_company_discount"}
 
 
 class BillingPermission(BasePermission):
@@ -52,11 +48,8 @@ class SearchFilters(s.Serializer):
     search = s.CharField(max_length=200, required=False, allow_blank=True)
 
 
-class DiscountFilters(SearchFilters):
+class BillFilters(SearchFilters):
     company_id = s.IntegerField(min_value=1, required=False)
-
-
-class BillFilters(DiscountFilters):
     status = s.ChoiceField(choices=STATUSES, required=False)
     from_date = s.DateField(required=False)
     to_date = s.DateField(required=False)
@@ -100,9 +93,8 @@ class BillViewSet(GenericViewSet):
         "preview": {"add_company_bill"},
         "payments": {"update_company_bill"},
         "void": {"update_company_bill"},
-        "companies": DISCOUNTS,
+        "companies": READ,
         "services": READ,
-        "categories": {"manage_company_discount"},
     }
 
     def get_queryset(self):
@@ -197,49 +189,3 @@ class BillViewSet(GenericViewSet):
             .order_by("name", "pk")[:30]
         )
         return Response(ServiceOption(rows, many=True).data)
-
-    @extend_schema(responses=CategoryBriefSerializer(many=True))
-    @action(detail=False, url_path="options/categories", pagination_class=None)
-    def categories(self, request):
-        rows = ServiceCategory.objects.filter(is_archived=False).order_by("name")
-        return Response(CategoryBriefSerializer(rows, many=True).data)
-
-
-class DiscountViewSet(GenericViewSet):
-    permission_classes = (BillingPermission,)
-    serializer_class = DiscountOutput
-    queryset = CompanyDiscount.objects.select_related("company", "category").order_by(
-        "company__registered_name", "pk"
-    )
-    capabilities: ClassVar = {
-        "list": DISCOUNTS,
-        "retrieve": DISCOUNTS,
-        "update": {"manage_company_discount"},
-    }
-    lookup_url_kwarg = "company_id"
-    lookup_value_regex = "[0-9]+"
-
-    @extend_schema(parameters=[DiscountFilters])
-    def list(self, request):
-        data = validated(DiscountFilters, underscoreize(request.query_params))
-        rows = self.get_queryset().filter(
-            company__registered_name__icontains=data.get("search", "")
-        )
-        if "company_id" in data:
-            rows = rows.filter(company_id=data["company_id"])
-        return self.get_paginated_response(
-            DiscountOutput(self.paginate_queryset(rows), many=True).data
-        )
-
-    @extend_schema(responses={200: DiscountOutput, 204: None})
-    def retrieve(self, request, company_id=None):
-        get_object_or_404(Company, pk=company_id, is_archived=False)
-        rule = self.get_queryset().filter(company_id=company_id).first()
-        return Response(DiscountOutput(rule).data) if rule else Response(status=204)
-
-    @extend_schema(request=DiscountInput, responses=DiscountOutput)
-    def update(self, request, company_id=None):
-        data = validated(DiscountInput, request.data)
-        if data["company_id"] != int(company_id):
-            raise s.ValidationError({"company_id": "Company must match the URL."})
-        return Response(DiscountOutput(services.save_discount(data, request.user)).data)

@@ -6,7 +6,7 @@ from typing import Any
 
 from django.db.models import QuerySet
 
-from src.billing.models import Bill, BillLine, CompanyDiscount, Payment
+from src.billing.models import Bill, BillLine, Payment
 from src.catalog.models import Service, ServiceCategory
 from src.communications.models import Enquiry, Interaction
 from src.core.models import OrganizationDetails
@@ -48,14 +48,6 @@ RESOURCES = (
     ),
     AuditResource(
         "bill-payment", Payment, "Bill payments", "view_company_bill", scope_to_tenant, str
-    ),
-    AuditResource(
-        "company-discount",
-        CompanyDiscount,
-        "Company discounts",
-        "manage_company_discount",
-        scope_to_tenant,
-        str,
     ),
     AuditResource(
         "organization-details",

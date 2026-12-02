@@ -137,7 +137,7 @@ Management. Permissions apply across the tenant and combine across active roles.
 
 For restricted staff, leave Workspace Admin and Django superuser disabled.
 Additional roles grant their permissions alongside the selected role. The staff roles start without delete,
-account administration, catalogue editing or standing-discount management permissions.
+account administration or catalogue editing permissions.
 The model binds payments and voids to the same permission.
 
 For an existing tenant, run `python manage.py seed_roles <schema_name>` in the

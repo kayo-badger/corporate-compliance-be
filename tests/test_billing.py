@@ -4,6 +4,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from django.db import IntegrityError, connection, transaction
+from django.db.migrations.loader import MigrationLoader
 from django.utils import timezone
 from django_tenants.utils import schema_context
 
@@ -60,13 +61,6 @@ class BillingTests(TenantAPITestCase):
             "method": "CASH",
             "paidOn": str(today),
         }
-        self.rule = {
-            "companyId": self.company.pk,
-            "categoryId": self.category.pk,
-            "type": "PERCENTAGE",
-            "value": 10,
-            "active": True,
-        }
         self.authenticate_as_admin()
 
     def post(self, path, data, expected):
@@ -77,33 +71,23 @@ class BillingTests(TenantAPITestCase):
     def test_billing_for_service_without_category(self):
         self.service.category = None
         self.service.save()
-        rule_url = f"{DISCOUNTS}/{self.company.pk}"
-        assert self.client.put(rule_url, self.rule, format="json").status_code == 200
         bill = self.post(BILLS, self.draft, 201)
         assert bill["amounts"]["standingDiscount"] == 0
         assert bill["items"][0]["categoryName"] == ""
-        company_wide = {**self.rule, "categoryId": None}
-        assert self.client.put(rule_url, company_wide, format="json").status_code == 200
-        preview = self.post(f"{BILLS}/preview", self.draft, 200)
-        assert preview["standingDiscount"] == 21.05
 
     def test_issue_preview_pay_and_replay(self):
         org = OrganizationDetails.objects.create(
             name="Original issuer", pan="999", created_by=self.admin
         )
-        assert (
-            self.client.put(f"{DISCOUNTS}/{self.company.pk}", self.rule, format="json").status_code
-            == 200
-        )
         preview = self.post(f"{BILLS}/preview", self.draft, 200)
         assert preview == {
             "firmSubtotal": 210.50,
             "govtSubtotal": 20,
-            "standingDiscount": 20.05,
+            "standingDiscount": 0,
             "extraDiscount": 0.45,
-            "taxableAmount": 190,
-            "taxAmount": 24.70,
-            "total": 234.70,
+            "taxableAmount": 210.05,
+            "taxAmount": 27.31,
+            "total": 257.36,
         }
         bill = self.post(BILLS, self.draft, 201)
         url = f"{BILLS}/{bill['id']}"
@@ -121,12 +105,12 @@ class BillingTests(TenantAPITestCase):
         )
         self.post(url + "/payments", {**self.payment, "amount": "300"}, 409)
         paid = self.post(url + "/payments", self.payment, 200)
-        assert paid["paidAmount"] == 20 and paid["balance"] == 214.70
+        assert paid["paidAmount"] == 20 and paid["balance"] == 237.36
         assert self.post(url + "/payments", self.payment, 200)["payments"] == paid["payments"]
         self.post(url + "/payments", {**self.payment, "amount": 10}, 409)
         self.post(url + "/void", {"reason": "Duplicate"}, 409)
         self.post(
-            url + "/payments", {**self.payment, "requestKey": str(uuid4()), "amount": 214.70}, 200
+            url + "/payments", {**self.payment, "requestKey": str(uuid4()), "amount": 237.36}, 200
         )
         assert self.client.delete(f"{INTERNAL}/crm/companies/{self.company.pk}").status_code == 409
         org.name = "Renamed issuer"
@@ -137,14 +121,13 @@ class BillingTests(TenantAPITestCase):
         assert Payment.objects.count() == 2
         assert Bill.objects.get().history.first().history_user_id == self.admin.pk
         totals = self.client.get(BILLS + "/summary").json()
-        assert totals["collected"] == totals["billed"] == 234.70
+        assert totals["collected"] == totals["billed"] == 257.36
         assert totals["unpaidCount"] == totals["overdueAmount"] == totals["outstanding"] == 0
 
-    def test_fixed_engagement_issues_one_discounted_bill_and_replays_safely(self):
+    def test_fixed_engagement_issues_one_bill_and_replays_safely(self):
         self.service.fee_type = self.service.govt_fee_type = "FIXED"
         self.service.firm_fee, self.service.govt_fee = Decimal("1500"), Decimal("125")
         self.service.save()
-        self.client.put(f"{DISCOUNTS}/{self.company.pk}", self.rule, format="json")
         data = {
             "companyId": self.company.pk,
             "serviceId": self.service.pk,
@@ -163,7 +146,7 @@ class BillingTests(TenantAPITestCase):
         bill = Bill.objects.get(engagement_id=created["id"])
         assert Bill.objects.count() == BillLine.objects.count() == 1
         assert bill.created_by == self.admin and not bill.is_draft
-        assert bill.total == Decimal("1475.00")
+        assert bill.total == Decimal("1625.00")
         assert self.client.get(f"{BILLS}/{bill.pk}").json()["engagementId"] == created["id"]
 
     def test_engagement_draft_is_priceable_only_by_billing_staff(self):
@@ -226,18 +209,58 @@ class BillingTests(TenantAPITestCase):
         self.post(f"{BILLS}/{bill.pk}/issue", {"firmFee": "250", "govtFee": "23"}, 200)
         assert self.client.get(BILLS + "/summary").json()["billed"] == 273
 
-    def test_fully_discounted_engagement_does_not_create_receivables(self):
-        self.service.fee_type, self.service.firm_fee = "FIXED", Decimal("150")
-        self.service.save()
-        self.client.put(
-            f"{DISCOUNTS}/{self.company.pk}", {**self.rule, "value": 100}, format="json"
+    def test_retired_rules_are_ignored_and_issued_bill_snapshots_survive(self):
+        apps = (
+            MigrationLoader(connection)
+            .project_state([("billing", "0003_engagement_bills_and_drafts")])
+            .apps
         )
+        apps.get_model("billing", "CompanyDiscount").objects.create(
+            company_id=self.company.pk, created_by_id=self.admin.pk, type="PERCENTAGE", value=100
+        )
+        assert self.client.get(DISCOUNTS).status_code == 404
+        assert self.client.get(f"{DISCOUNTS}/{self.company.pk}").status_code == 404
+        assert (
+            self.client.put(f"{DISCOUNTS}/{self.company.pk}", {}, format="json").status_code == 404
+        )
+        assert self.client.get(f"{BILLS}/options/categories").status_code == 404
+        assert not Permission.objects.filter(codename="manage_company_discount").exists()
+
+        # Simulate an already-issued invoice from before retirement, including its recorded tax.
+        bill = self.post(BILLS, self.draft, 201)
+        stored = Bill.objects.get(pk=bill["id"])
+        stored.standing_discount_type = "FIXED"
+        stored.standing_discount_value = stored.standing_discount = Decimal("50")
+        stored.taxable_amount, stored.tax_amount = Decimal("160.05"), Decimal("20.81")
+        stored.total = Decimal("200.86")
+        stored.save()
+        replay = self.post(BILLS, self.draft, 200)
+        assert replay["amounts"]["standingDiscount"] == 50
+        assert replay["balance"] == 200.86
+
+        preview = self.post(f"{BILLS}/preview", self.draft, 200)
+        assert preview["standingDiscount"] == 0 and preview["total"] == 257.36
+        created = self.post(
+            ENGAGEMENTS, {"companyId": self.company.pk, "serviceId": self.service.pk}, 201
+        )
+        draft = Bill.objects.get(engagement_id=created["id"])
+        # An outstanding draft may also have a standing discount snapshot from before retirement.
+        draft.standing_discount_type = "FIXED"
+        draft.standing_discount_value = draft.standing_discount = Decimal("50")
+        draft.save()
+        issued = self.post(f"{BILLS}/{draft.pk}/issue", {"firmFee": 150, "govtFee": 20}, 200)
+        assert issued["amounts"]["standingDiscount"] == 0 and issued["balance"] == 170
+        assert issued["standingDiscountType"] == "" and issued["standingDiscountValue"] == 0
+
+    def test_zero_fee_engagement_does_not_create_receivables(self):
+        self.service.fee_type, self.service.firm_fee = "FIXED", Decimal("0")
+        self.service.save()
         created = self.post(
             ENGAGEMENTS, {"companyId": self.company.pk, "serviceId": self.service.pk}, 201
         )
         bill = self.client.get(BILLS).json()["results"][0]
         assert bill["engagementId"] == created["id"] and bill["status"] == "PAID"
-        assert bill["amounts"]["standingDiscount"] == 150 and bill["balance"] == 0
+        assert bill["balance"] == 0
 
     def test_unpaid_and_voided_bills_protect_the_company(self):
         company_url = f"{INTERNAL}/crm/companies/{self.company.pk}"
@@ -298,14 +321,7 @@ class BillingTests(TenantAPITestCase):
         assert self.client.get(url).status_code == 200
         self.post(BILLS, self.draft, 403)
         self.post(url + "/payments", self.payment, 403)
-        grant("manage_company_discount")
-        assert self.client.get(BILLS).status_code == 403
         assert self.client.get(BILLS + "/options/companies").status_code == 200
-        assert self.client.get(BILLS + "/options/services").status_code == 403
-        assert (
-            self.client.put(f"{DISCOUNTS}/{self.company.pk}", self.rule, format="json").status_code
-            == 200
-        )
         grant("add_company_bill")
         self.post(BILLS, {**self.draft, "requestKey": str(uuid4())}, 201)
         self.post(url + "/payments", self.payment, 403)

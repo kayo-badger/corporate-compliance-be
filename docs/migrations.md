@@ -1,5 +1,8 @@
 # Corporate migration baseline
 
+Billing migration `0004_retire_company_discounts` removes the management permission and its role grants.
+Run `python manage.py migrate_schemas --tenant` on rollout. The retired rule and history tables are retained for archival access. Issued bill snapshots and payments are preserved. The migration does not recreate retired grants on rollback.
+
 Catalogue migration `0004` makes the service category optional. Apply it with
 `python manage.py migrate_schemas --tenant` before releasing the updated service form.
 Existing category assignments and historical records are preserved.

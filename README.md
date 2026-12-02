@@ -16,7 +16,7 @@ The first corporate modules are implemented with native REST APIs.
   staff, priority, fee snapshots, status and completion dates.
 - **Communications** (`src/communications`): service enquiries, assigned staff,
   enquiry status, client interactions and follow-up dates.
-- **Billing** (`src/billing`) issues NPR company bills, applies standing discounts,
+- **Billing** (`src/billing`) issues NPR company bills, supports per-bill discounts,
   records payments, tracks balances and preserves printable invoice snapshots.
 - **Foundation**: hostname-selected PostgreSQL tenant schemas, JWT accounts,
   dynamic roles with permissions selected from the fixed catalogue, attributed

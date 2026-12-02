@@ -11,7 +11,7 @@ is a business contact inside that schema, and a company belongs to a client.
 - `src/communications`: enquiries and client interactions.
 - `src/core`: singleton workspace organization details; custom roles stay in `src/user`.
 - `src/user`, `src/audit`, `tenants`, `control_plane`: accounts, history, platform.
-- `src/billing` handles bills, payments and company discounts. Documents and compliance workflows are future work.
+- `src/billing` handles bills and payments. Documents and compliance workflows are future work.
 
 ## Authorization and integrity
 
