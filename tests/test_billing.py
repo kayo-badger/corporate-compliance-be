@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 from uuid import uuid4
@@ -75,6 +75,65 @@ class BillingTests(TenantAPITestCase):
         bill = self.post(BILLS, self.draft, 201)
         assert bill["amounts"]["standingDiscount"] == 0
         assert bill["items"][0]["categoryName"] == ""
+
+    def test_suggested_due_date_and_manual_override(self):
+        self.service.typical_duration_unit = "HOURS"
+        self.service.typical_duration_max = 4
+        self.service.save()
+        weekly = Service.objects.create(
+            name="Weekly review",
+            typical_duration_unit="WEEKS",
+            typical_duration_max=2,
+            created_by=self.admin,
+        )
+        unknown = Service.objects.create(name="No estimate", created_by=self.admin)
+        today = timezone.localdate()
+
+        def create(services, **dates):
+            return self.post(
+                ENGAGEMENTS,
+                {
+                    "companyId": self.company.pk,
+                    "items": [{"serviceId": s.pk} for s in services],
+                    "status": "CANCELLED",
+                    **dates,
+                },
+                201,
+            )
+
+        hourly = create([self.service])
+        assert hourly["startDate"] == str(today) and hourly["dueDate"] == str(
+            today + timedelta(days=1)
+        )
+        start = today + timedelta(days=3)
+        mixed = create([self.service, weekly], startDate=str(start))
+        assert mixed["dueDate"] == str(start + timedelta(weeks=2))
+        assert create([weekly, unknown])["dueDate"] is None
+        assert create([weekly], dueDate=None)["dueDate"] is None
+        assert create([weekly], dueDate=str(start))["dueDate"] == str(start)
+        assert create([unknown], dueDate=str(start))["dueDate"] == str(start)
+        assert create([weekly], startDate=str(today - timedelta(days=30)))["dueDate"] is None
+        assert self.post(ENGAGEMENTS, {"companyId": self.company.pk, "serviceId": weekly.pk}, 201)[
+            "dueDate"
+        ] == str(today + timedelta(weeks=2))
+        self.service.typical_duration_unit, self.service.typical_duration_max = "MONTHS", 1
+        assert self.service.delivery_date(date(2028, 1, 31)) == date(2028, 2, 29)
+        self.service.typical_duration_unit, self.service.typical_duration_max = "HOURS", 25
+        assert self.service.delivery_date(today) == today + timedelta(days=2)
+
+    def test_standalone_bill_defaults_dates_and_replays_after_a_catalogue_edit(self):
+        self.service.typical_duration_unit, self.service.typical_duration_max = "DAYS", 3
+        self.service.save()
+        payload = {
+            key: value for key, value in self.draft.items() if key not in {"issueDate", "dueDate"}
+        }
+        payload["items"] = [payload["items"][0]]
+        today = timezone.localdate()
+        bill = self.post(BILLS, payload, 201)
+        assert bill["issueDate"] == str(today) and bill["dueDate"] == str(today + timedelta(days=3))
+        self.service.typical_duration_max = 7
+        self.service.save()
+        assert self.post(BILLS, payload, 200) == bill
 
     def test_engagement_service_lines_and_manual_tax(self):
         first = self.service

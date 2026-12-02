@@ -94,6 +94,7 @@ class EngagementSerializer(CorporateSerializer):
                         }
                     )
         else:
+            attrs["start_date"] = attrs.get("start_date") or timezone.localdate()
             service = attrs.get("service")
             if service:
                 attrs.setdefault("agreed_fee", service.firm_fee)
@@ -158,7 +159,9 @@ class EngagementCreateSerializer(EngagementSerializer):
             return super().create(validated_data)
         pricing = {
             "items": rows,
-            "due_date": validated_data.pop("due_date", None),
+            **(
+                {"due_date": validated_data.pop("due_date")} if "due_date" in validated_data else {}
+            ),
             "estimated_tax": validated_data.pop("estimated_tax", 0),
             "notes": validated_data.pop("extra_notes", ""),
         }

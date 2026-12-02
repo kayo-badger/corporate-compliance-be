@@ -31,8 +31,8 @@ class LineInput(BillingInput):
 class BillInput(BillingInput):
     request_key = s.UUIDField()
     company_id = s.IntegerField(min_value=1)
-    issue_date = s.DateField()
-    due_date = s.DateField(default=None, allow_null=True)
+    issue_date = s.DateField(required=False)
+    due_date = s.DateField(required=False, allow_null=True)
     items = LineInput(many=True, allow_empty=False, max_length=50)
     extra_discount_type = s.ChoiceField(choices=DISCOUNT_TYPES, default="FIXED")
     extra_discount_value = money_field(min_value=0, default=Decimal("0.00"))

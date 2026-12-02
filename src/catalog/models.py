@@ -1,3 +1,6 @@
+from calendar import monthrange
+from datetime import timedelta
+
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
@@ -61,7 +64,7 @@ class Service(CorporateRecord):
         null=True, blank=True, validators=[MinValueValidator(1)]
     )
     typical_duration_unit = models.CharField(
-        max_length=10, blank=True, choices=choices("DAYS", "WEEKS", "MONTHS")
+        max_length=10, blank=True, choices=choices("HOURS", "DAYS", "WEEKS", "MONTHS")
     )
     government_body = models.CharField(
         max_length=20,
@@ -94,6 +97,27 @@ class Service(CorporateRecord):
                 name="catalog_fixed_fee_required",
             ),
         )
+
+    def delivery_date(self, start):
+        maximum = self.typical_duration_max
+        if not maximum:
+            return None
+        try:
+            if self.typical_duration_unit == "MONTHS":
+                year, month = divmod(start.year * 12 + start.month - 1 + maximum, 12)
+                return start.replace(
+                    year=year, month=month + 1, day=min(start.day, monthrange(year, month + 1)[1])
+                )
+            if self.typical_duration_unit == "HOURS":
+                return start + timedelta(days=(maximum + 23) // 24)
+            if self.typical_duration_unit == "WEEKS":
+                return start + timedelta(weeks=maximum)
+            if self.typical_duration_unit == "DAYS":
+                return start + timedelta(days=maximum)
+        except (OverflowError, ValueError):
+            # Imported estimates can exceed the supported calendar.
+            return None
+        return None
 
     @classmethod
     def with_delete_eligibility(cls):

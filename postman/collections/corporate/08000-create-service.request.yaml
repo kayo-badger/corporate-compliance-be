@@ -14,7 +14,9 @@ body:
       "name": "vat filing for clients {{runId}}",
       "categoryId": "{{categoryId}}",
       "feeType": "FIXED",
-      "firmFee": "1250.50"
+      "firmFee": "1250.50",
+      "typicalDurationMax": 4,
+      "typicalDurationUnit": "HOURS"
     }
 scripts:
 - type: afterResponse

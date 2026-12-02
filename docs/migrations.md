@@ -1,5 +1,9 @@
 # Corporate migration baseline
 
+Catalogue migration 0006 adds HOURS to service delivery units. Apply it with
+`python manage.py migrate_schemas --tenant` during rollout. Date defaults apply
+to newly created records.
+
 Catalogue and billing migrations 0005 retire catalogue government charges and
 billing frequency, and add line-level discounts and a manual-tax indicator to
 bills. Back up the database before rollout. Apply

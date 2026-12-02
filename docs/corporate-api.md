@@ -48,7 +48,7 @@ owner and assigned staff fields describe responsibility, not security scope.
 
 ## Dashboard
 
-GET `/core/dashboard-summary` returns tenant-local counts for resources the signed-in staff account can view. An inaccessible count is omitted. Counts cover live clients, companies, catalogue entries, enquiries, interactions, staff users and engagements. `totalEngagementsSection` groups open and closed work by status. Temporary-password accounts must complete setup first.
+GET `/core/dashboard-summary` returns tenant-local counts for resources the signed-in staff account can view. An inaccessible count is omitted. For users with service view access, `activeServices` counts active catalogue services and `totalServices` includes archived catalogue entries. Both exclude deleted entries. Counts cover live clients, companies, catalogue entries, enquiries, interactions, staff users and engagements. `totalEngagementsSection` groups open and closed work by status. Temporary-password accounts must complete setup first.
 
 ## Common operations
 
@@ -156,7 +156,7 @@ SIX_TO_TWENTY, TWENTY_ONE_TO_FIFTY, FIFTY_ONE_TO_ONE_HUNDRED, ABOVE_ONE_HUNDRED.
 Fee types: FIXED, HOURLY, QUOTE (default), PASSTHROUGH_ONLY. Only FIXED accepts
 firmFee and requires it. Switching away from FIXED clears an omitted old fee.
 The firm fee is nonnegative.
-Duration min/max are positive, ordered, and require DAYS/WEEKS/MONTHS when set.
+Duration min/max are positive, ordered, and require HOURS/DAYS/WEEKS/MONTHS when set.
 Government bodies: OCR, IRD, DOI, DCSI, WARD, SWC, DAO, OTHER, NONE (default).
 Live category/service names are case-insensitively unique.
 
@@ -173,7 +173,13 @@ line) to receive 409 if the catalogue price has changed. Quantities are whole nu
 for each line. The percentage applies to quantity × unit fee and rounds half up
 to two decimal places. Only the resulting discount amount is stored. Discounts
 cannot exceed the line subtotal. The bill adds `estimatedTax` once, in NPR.
-The optional `dueDate` must be today or later. `extraNotes` allows 2,000 characters.
+New engagements default to today's Asia/Kathmandu start date. Omitting `dueDate`
+uses the latest estimated completion across all selected services, measured from
+the start date. Each service must have a maximum duration. Hours round up to whole
+days, weeks use seven calendar days, and months clamp to the final day of the target
+month. Quantities do not multiply the duration. A missing or elapsed estimate leaves
+the due date open. Send null to clear the suggestion or a date to override it.
+An explicit engagement due date must be today or later. `extraNotes` allows 2,000 characters.
 
 ```json
 {
@@ -267,7 +273,7 @@ or `update_company_bill`.
 | POST | `/billing/bills/{id}/void` | Void an unpaid bill with a reason. Requires update_company_bill. |
 | GET | `/billing/bills/options/companies`, `/billing/bills/options/services` | Search up to 30 live companies or active NPR services. |
 
-For standalone API integrations, preview and bill creation take the same payload. The workspace UI creates bills through engagements. A line can use a catalogue
+For standalone API integrations, preview and bill creation take the same payload. The workspace UI creates bills through engagements. Standalone bills default their issue date to today and estimate the due date from the issue date when all lines have service estimates. A line can use a catalogue
 serviceId or a custom description. Fees are per unit. Discounts reduce firm fees
 first, then VAT applies to the remaining firm fees. Government fees pass through
 at face value. Amounts use two decimal places with half-up rounding.

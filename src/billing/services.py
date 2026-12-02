@@ -76,15 +76,22 @@ def get_company(pk, lock=False):
 
 
 def prepare_bill(
-    data, lock=False, linked_service_ids=(), legacy_draft=False, recorded_discounts=None
+    data,
+    lock=False,
+    linked_service_ids=(),
+    legacy_draft=False,
+    recorded_discounts=None,
+    start_date=None,
 ):
     if data["extra_discount_value"] and not legacy_draft:
         raise ValidationError(
             {"extra_discount_value": "Apply discounts to individual service lines."}
         )
-    if data["issue_date"] > timezone.localdate():
+    issue_date = data.get("issue_date") or timezone.localdate()
+    due_date = data.get("due_date")
+    if issue_date > timezone.localdate():
         raise ValidationError({"issue_date": "The issue date cannot be in the future."})
-    if data["due_date"] and data["due_date"] < data["issue_date"]:
+    if due_date and due_date < issue_date:
         raise ValidationError({"due_date": "The due date must be on or after the issue date."})
     company = get_company(data["company_id"], lock)
     ids = {item["service_id"] for item in data["items"] if item.get("service_id")}
@@ -100,6 +107,14 @@ def prepare_bill(
     catalog = {service.pk: service for service in services}
     if ids != catalog.keys():
         raise ValidationError({"items": "Select active NPR services in this workspace."})
+    if "due_date" not in data and all(item.get("service_id") for item in data["items"]):
+        estimates = [
+            service.delivery_date(start_date or issue_date) for service in catalog.values()
+        ]
+        if estimates and None not in estimates:
+            latest = max(estimates)
+            if latest >= issue_date:
+                due_date = latest
     firm = govt = line_discounts = Decimal(0)
     lines = []
     for item in data["items"]:
@@ -138,7 +153,7 @@ def prepare_bill(
         "tax_amount": tax,
         "total": total,
     }
-    return company, lines, amounts
+    return company, lines, {"issue_date": issue_date, "due_date": due_date}, amounts
 
 
 def discount_amount(kind, value, base):
@@ -155,18 +170,29 @@ def issue(data, actor, *, engagement=None, draft=False):
     fingerprint = hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()
     existing = Bill.objects.filter(request_key=data["request_key"]).first()
     if existing:
-        if existing.request_hash != fingerprint:
+        hashes = {fingerprint}
+        if "due_date" not in data and existing.due_date is None:
+            # Earlier versions normalized an omitted due date to null before hashing.
+            previous = json.dumps({**data, "due_date": None}, sort_keys=True, default=str)
+            hashes.add(hashlib.sha256(previous.encode()).hexdigest())
+        if existing.request_hash not in hashes:
             raise Conflict("This bill request key was already used with different details.")
         return existing.pk, False
-    company, lines, amounts = prepare_bill(
+    company, lines, dates, amounts = prepare_bill(
         data,
         lock=True,
         linked_service_ids=[row["service_id"] for row in data["items"]] if engagement else (),
+        start_date=engagement.start_date if engagement else None,
     )
     if engagement is None and amounts["total"] <= 0:
         raise ValidationError({"items": "A bill must have a positive total."})
     bill = Bill.objects.create(
-        **{k: v for k, v in data.items() if k not in {"items", "company_id", "estimated_tax"}},
+        **{
+            k: v
+            for k, v in data.items()
+            if k not in {"items", "company_id", "estimated_tax", "issue_date", "due_date"}
+        },
+        **dates,
         **bill_snapshot(company, amounts),
         uses_estimated_tax="estimated_tax" in data,
         engagement=engagement,
@@ -263,7 +289,6 @@ def bill_new_engagement(engagement, pricing=None):
         "request_key": uuid4(),
         "company_id": engagement.company_id,
         "issue_date": timezone.localdate(),
-        "due_date": None,
         "tax_rate": Decimal(0),
         "extra_discount_type": "FIXED",
         "extra_discount_value": Decimal(0),
@@ -327,7 +352,7 @@ def issue_draft(pk, fees, actor):
     }
     if bill.uses_estimated_tax:
         data["estimated_tax"] = bill.tax_amount
-    company, _, amounts = prepare_bill(
+    company, _, _, amounts = prepare_bill(
         data,
         lock=True,
         linked_service_ids=[line.service_id for line in lines],
@@ -427,7 +452,7 @@ def revise_bill(pk, data, actor):
     items, retained_ids = revision_items(data["items"], existing)
     # Historical standing and bill-wide awards stay at their issued monetary amounts.
     global_discount = bill.extra_discount - sum(line.discount_amount for line in existing.values())
-    _, priced, amounts = prepare_bill(
+    _, priced, _, amounts = prepare_bill(
         {
             "company_id": bill.company_id,
             "issue_date": bill.issue_date,

@@ -1,5 +1,5 @@
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
@@ -83,7 +83,6 @@ class DashboardSummaryView(generics.GenericAPIView):
         for resource, key, model in (
             ("client", "total_clients", Client),
             ("company", "total_companies", Company),
-            ("service", "total_services", Service),
             ("enquiry_log", "total_enquiries", Enquiry),
             ("log_interaction", "total_interactions", Interaction),
             ("user", "total_users", User),
@@ -93,6 +92,14 @@ class DashboardSummaryView(generics.GenericAPIView):
                 if model is User:
                     records = records.exclude(roles__codename="STUDENT")
                 summary[key] = records.count()
+
+        if can_view("service"):
+            summary.update(
+                Service.objects.filter(is_archived=False).aggregate(
+                    total_services=Count("pk"),
+                    active_services=Count("pk", filter=Q(status="ACTIVE")),
+                )
+            )
 
         if can_view("company_service"):
             counts = dict(

@@ -127,6 +127,7 @@ class Engagement(CorporateRecord):
         from src.libs.corporate import lock_references
 
         with transaction.atomic():
+            self.start_date = self.start_date or timezone.localdate()
             # Match billing's company-then-service lock order.
             self.company = get_company(self.company_id, lock=True)
             if pricing is not None:

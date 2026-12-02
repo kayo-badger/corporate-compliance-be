@@ -21,7 +21,6 @@ body:
         }
       ],
       "estimatedTax": "25.00",
-      "dueDate": null,
       "extraNotes": "Filing fees"
     }
 scripts:
@@ -32,6 +31,13 @@ scripts:
     if (pm.response.code === 201) pm.collectionVariables.set("engagementId", pm.response.json().id);
 
     pm.test("Linked bill is available", () => pm.expect(pm.response.json().billId).to.be.a("number"));
+
+    pm.test("Hourly delivery rounds up to one day", () => {
+      const {startDate, dueDate} = pm.response.json();
+      const expected = new Date(startDate + "T00:00:00Z");
+      expected.setUTCDate(expected.getUTCDate() + 1);
+      pm.expect(dueDate).to.equal(expected.toISOString().slice(0, 10));
+    });
 
     pm.test("Assignee displayed", () => pm.expect(pm.response.json().assignedStaffName).to.be.a("string").and.not.empty);
 

@@ -35,6 +35,7 @@ class EngagementCountsSerializer(serializers.Serializer):
 class DashboardSummarySerializer(serializers.Serializer):
     total_clients = serializers.IntegerField(required=False)
     total_companies = serializers.IntegerField(required=False)
+    active_services = serializers.IntegerField(required=False)
     total_services = serializers.IntegerField(required=False)
     total_users = serializers.IntegerField(required=False)
     total_enquiries = serializers.IntegerField(required=False)

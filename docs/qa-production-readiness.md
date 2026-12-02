@@ -140,3 +140,5 @@ Client deletion tests cover unused clients and clients linked to active or archi
 Company category checks cover tenant fixture loading and reseeding, role permissions,
 case-insensitive duplicates, assignment and clearing, linked deletion conflicts
 and company list and profile responses.
+
+Date-default coverage includes partial days, mixed service durations, calendar month ends, missing estimates, manual dates and bill creation retries. Dashboard tests cover the active service count separately from total catalogue entries.
