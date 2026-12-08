@@ -51,12 +51,15 @@ Debug Swagger UI is at `/api/docs/` after signing in, with `/api/schema/` for Op
 
 ## Local setup
 
-Use Python 3.12, PostgreSQL and Redis. Create a new environment if the copied
-`venv/` points to another machine.
+Use Python 3.14.10, PostgreSQL 18 and Redis 7.4. The Python Redis client is
+pinned to `redis==8.2.0`; Django is `5.2.20` and DRF is `3.18.3`.
+Select Python 3.14.10 with your version manager (`.python-version` is checked in)
+and create a new environment when upgrading an existing checkout.
 
 ```bash
-python3.12 -m venv venv
+python3.14 -m venv venv
 source venv/bin/activate
+python --version  # Must report 3.14.10.
 pip install -r requirements/dev.txt
 cp .env.example .env
 createdb corporate_compliance
@@ -105,7 +108,11 @@ Run database checks on a local or disposable PostgreSQL database. See
 scope and [AGENTS.md](AGENTS.md) for engineering conventions.
 Build the production image with `docker build --target production -t bcms-backend:release .`.
 Configure `.env.production` from `.env.production.example` with the same image tag,
-your domains and credentials. For a fresh environment, start the database and cache,
+your domains and credentials. PostgreSQL 18 uses the new `postgres18_data` volume,
+mounted at `/var/lib/postgresql`. Existing PostgreSQL 16 installations must follow
+the [database upgrade procedure](docs/migrations.md#postgresql-18-runtime-upgrade)
+before starting the upgraded application; the new volume starts empty.
+For a fresh environment, start the database and cache,
 then initialize Django before starting the proxy:
 
 ```bash

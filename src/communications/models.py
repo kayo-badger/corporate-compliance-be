@@ -40,7 +40,8 @@ class Enquiry(CorporateRecord):
 class Interaction(CorporateRecord):
     client = models.ForeignKey("crm.Client", on_delete=models.PROTECT, related_name="interactions")
     channel = models.CharField(
-        max_length=20, choices=choices("CALL", "EMAIL", "Whats App", "VIBER", "IN_PERSON", "OFFICE_VISIT")
+        max_length=20,
+        choices=choices("CALL", "EMAIL", "Whats App", "VIBER", "IN_PERSON", "OFFICE_VISIT"),
     )
     subject = models.CharField(max_length=150)
     about = models.CharField(max_length=500, blank=True)

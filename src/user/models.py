@@ -175,7 +175,7 @@ class UserRole(AuditInfoModel):
 class UserManager(BaseUserManager):
     use_in_migrations = False
 
-    def find_by_persona(self, persona: str, *, active_only: bool = False) -> "User | None":
+    def find_by_persona(self, persona: str, *, active_only: bool = False) -> User | None:
         persona = persona.strip()
         users = cast("models.QuerySet[User]", self.filter(is_archived=False))
         if "@" not in persona:
@@ -193,7 +193,7 @@ class UserManager(BaseUserManager):
     @transaction.atomic
     def _create_user(
         self, username: str, email: str | None, password: str | None, **extra_fields
-    ) -> "User":
+    ) -> User:
         """
         Create and save a user with the given username, email, and password.
         """
@@ -218,7 +218,7 @@ class UserManager(BaseUserManager):
         email: str | None = None,
         password: str | None = None,
         **extra_fields,
-    ) -> "User":
+    ) -> User:
         include_system_role = extra_fields.pop("include_system_role", True)
         extra_fields.setdefault("is_staff", False)
         extra_fields.setdefault("is_superuser", False)
@@ -229,9 +229,7 @@ class UserManager(BaseUserManager):
                 user.roles.add(system_role)
         return user
 
-    def create_system_user(
-        self, username: str, email: str, password: str, **extra_fields
-    ) -> "User":
+    def create_system_user(self, username: str, email: str, password: str, **extra_fields) -> User:
         user = self.create_user(username, email, password, **extra_fields)
         try:
             role = UserRole.objects.get(codename=SYSTEM_USER_ROLE)
@@ -246,7 +244,7 @@ class UserManager(BaseUserManager):
         email: str | None = None,
         password: str | None = None,
         **extra_fields,
-    ) -> "User":
+    ) -> User:
         extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
 

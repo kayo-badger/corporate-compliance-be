@@ -1,5 +1,57 @@
 # Corporate migration baseline
 
+## PostgreSQL 18 runtime upgrade
+
+The runtime now targets Python 3.14.10, Django 5.2.20, DRF 3.18.3 and PostgreSQL 18.
+This runtime change introduces no application model migrations. Dependency apps
+may have pending migrations; review the plan with the newly installed packages.
+The Redis Python client is 8.2.0; the Compose Redis server remains on 7.4.
+
+PostgreSQL 18's official image stores data in `/var/lib/postgresql/18/docker`
+and requires the volume mount at `/var/lib/postgresql`, as documented in the
+[official image instructions](https://hub.docker.com/_/postgres#pgdata).
+Both Compose files use a new `postgres18_data` volume. The old `postgres_data`
+volume is retained for recovery and is not attached to PostgreSQL 18. Changing
+the image or moving PostgreSQL 16 files does not upgrade a database.
+
+For an existing installation, perform and rehearse this upgrade manually:
+
+1. Keep the previous release's Compose configuration and application image for
+   recovery. Stop application writes, including workers and scheduled jobs.
+2. Back up the entire application database using `pg_dump --format=custom`,
+   including **all tenant schemas and public**, and capture required roles and
+   grants separately. Verify the backup by restoring it into a disposable database.
+   Preserve media/private media and the old database volume.
+3. Start only `db` and `redis` from the updated Compose configuration. Confirm
+   that PostgreSQL reports major version 18 and uses the new persistent volume.
+   The production initialization script creates an empty application database
+   and its configured application role only on first startup.
+4. Restore the application backup into the empty database with PostgreSQL 18's
+   `pg_restore --exit-on-error`. Recreate required owners/roles first, or explicitly
+   remap ownership/grants to the configured application role. Confirm every tenant
+   schema and its migration history was restored before starting the application.
+5. Using the new application image against the restored database, run `check`,
+   review `migrate --plan`, and review shared/tenant migration plans with
+   `migrate_schemas --shared --plan` and `migrate_schemas --tenant --plan`.
+   Apply reviewed shared and tenant migrations manually before resuming traffic.
+6. Verify readiness, tenant login, billing totals, history and tenant isolation,
+   then resume writes. Retain the old volume and backup until acceptance.
+
+Deployments that add Django page caching must invalidate affected cached
+responses as described in the
+[Django release notes](https://docs.djangoproject.com/en/5.2/releases/5.2.20/).
+The checked-in middleware does not enable page caching.
+
+For recovery before writes resume, stop the new stack and use the previous
+release's image and Compose file with its original volume. Once writes resume,
+rollback requires reconciling those writes; the PostgreSQL 18 data directory
+cannot be opened by PostgreSQL 16. Never use `docker compose down --volumes`
+as an upgrade step.
+
+No existing or production database is upgraded automatically by these changes.
+
+## Application migration history
+
 Catalogue migration 0006 adds HOURS to service delivery units. Apply it with
 `python manage.py migrate_schemas --tenant` during rollout. Date defaults apply
 to newly created records.

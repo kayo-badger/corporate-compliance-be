@@ -1,7 +1,48 @@
 # Corporate backend verification
 
-Verified on 2026-11-30 using Python 3.12, Django 5.2 and a disposable PostgreSQL 16
-database. The frontend integration was exercised against a local tenant.
+Initially verified on 2026-11-30 using Python 3.12, Django 5.2 and a disposable
+PostgreSQL 16 database. The frontend integration was exercised against a local
+tenant. Subsequent runtime verification is recorded below.
+
+## Runtime upgrade verification — 2026-12-08
+
+The project now uses Python 3.14.10, Django 5.2.20, DRF 3.18.3 and
+`redis==8.2.0`. PostgreSQL 18 replaces 16 in local/production Compose and CI.
+Celery 5.7 with its Redis extra validates the Kombu/Redis dependency combination;
+django-redis, psycopg2, drf-spectacular, Gunicorn, Uvicorn and typing tools were
+updated alongside it. The tenant backend remains django-tenants 3.10.1.
+
+- The full suite passed from the project's Python 3.14.10 `venv`: **161 tests
+  and 20 subtests**, using disposable PostgreSQL 18.7 and Redis 8.4 services.
+- Three additional Redis integration checks also passed inside the development
+  image against Compose's Redis 7.4.11: cache operations/cached sessions, Celery
+  broker message delivery and Redis task-result storage/retrieval. CI enables
+  these checks with `REDIS_INTEGRATION_TESTS=1`; ordinary local test runs skip
+  them unless that flag is set with a disposable Redis instance.
+- Django system checks, migration drift, Ruff lint/format, mypy, `pip check`
+  and both Compose configuration validations passed.
+- Fresh shared/tenant migration and workspace provisioning passed, including
+  role/catalogue seeding. Shared and tenant migration plans have no pending
+  operations. No application migrations were added or edited.
+- Production and development Docker images built successfully on Linux arm64.
+  The production image reports Python 3.14.10 and has no broken requirements.
+  Its readiness view successfully connected to PostgreSQL 18 and Redis 7.4.
+  Gunicorn's new default control socket is explicitly disabled so it does not
+  attempt to create files in the non-root user's absent home directory.
+  The rebuilt default Gunicorn command and container health probe passed as
+  user `spas` with a read-only root filesystem and writable `/tmp`.
+- Docker PostgreSQL reports `/var/lib/postgresql/18/docker` as its data directory
+  with the named volume mounted at `/var/lib/postgresql`. A probe row survived
+  database-container recreation.
+- OpenAPI validation completed with zero errors and the previously recorded
+  status-enum naming warning (`Status0efEnum`). API routes and payloads are
+  unchanged; the existing HTTP collections remain applicable.
+
+Existing PostgreSQL databases were not upgraded, and no production migrations
+were applied. The new `postgres18_data` volume starts empty; follow the manual
+[upgrade procedure](migrations.md#postgresql-18-runtime-upgrade) before switching
+an existing installation. Image builds were verified on arm64; CI provides the
+Linux amd64 build check.
 
 ## Supported surface
 

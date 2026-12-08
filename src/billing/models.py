@@ -13,7 +13,7 @@ PAYMENT_METHODS = choices("CASH", "BANK_TRANSFER", "CHEQUE", "DIGITAL_WALLET", "
 STATUSES = ("DRAFT", "UNPAID", "PARTIALLY_PAID", "PAID", "OVERDUE", "VOID")
 
 
-def amount(**kwargs) -> "models.DecimalField[Any, Decimal]":
+def amount(**kwargs) -> models.DecimalField[Any, Decimal]:
     return models.DecimalField(
         max_digits=14, decimal_places=2, validators=[MinValueValidator(0)], **kwargs
     )

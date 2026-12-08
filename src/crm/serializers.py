@@ -25,7 +25,7 @@ class DistrictSerializer(serializers.ModelSerializer):
 class StaffBriefSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ("id", "full_name", "email")
+        fields: tuple[str, ...] = ("id", "full_name", "email")
 
 
 class RelationshipOwnerSerializer(StaffBriefSerializer):

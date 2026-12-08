@@ -10,10 +10,10 @@ factory-boy
 faker
 # Code Quality
 ruff==0.15.5
-# django-stubs 6.0.5 crashes while constructing its plugin with mypy 2.3.1.
-mypy==2.1.0
-django-stubs
-django-stubs-ext
+# Keep the mypy/plugin pair on their published compatible versions.
+mypy==2.4.1
+django-stubs[compatible-mypy]==6.1.3
+django-stubs-ext==6.1.3
 pre_commit==4.5.1
 # Debugging
 django-debug-toolbar

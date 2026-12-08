@@ -114,7 +114,7 @@ class Service(CorporateRecord):
                 return start + timedelta(weeks=maximum)
             if self.typical_duration_unit == "DAYS":
                 return start + timedelta(days=maximum)
-        except (OverflowError, ValueError):
+        except OverflowError, ValueError:
             # Imported estimates can exceed the supported calendar.
             return None
         return None

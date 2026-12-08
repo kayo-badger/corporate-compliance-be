@@ -54,7 +54,7 @@ class EngagementSerializer(CorporateSerializer):
 
     class Meta:
         model = Engagement
-        fields = (
+        fields: tuple[str, ...] = (
             *AUDIT_FIELDS,
             "company_id",
             "company_name",

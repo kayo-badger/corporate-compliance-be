@@ -6,9 +6,7 @@ from tenants.models import Tenant
 
 
 class Command(BaseCommand):
-    help = (
-        "Fill missing default company categories, service categories and services in one tenant."
-    )
+    help = "Fill missing default company categories, service categories and services in one tenant."
 
     def add_arguments(self, parser):
         parser.add_argument("schema_name")

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM python:3.12-slim-bookworm AS dependencies
+FROM python:3.14.10-slim-bookworm AS dependencies
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -16,7 +16,7 @@ COPY requirements/ /build/requirements/
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install -r /build/requirements/prod.txt
 
-FROM python:3.12-slim-bookworm AS runtime
+FROM python:3.14.10-slim-bookworm AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

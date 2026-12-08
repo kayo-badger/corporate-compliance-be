@@ -3,5 +3,5 @@
 -r base.txt
 
 # ASGI / WSGI
-gunicorn==22.0.0
-uvicorn[standard]>=0.23,<0.24
+gunicorn==27.0.1
+uvicorn[standard]==0.56.0
